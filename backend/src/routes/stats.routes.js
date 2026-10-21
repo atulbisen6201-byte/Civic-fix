@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { issuesStore } from '../data/mockStore.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 
-router.get('/dashboard', (req, res) => {
+router.get('/dashboard', requireAuth, requireRole(['staff', 'admin']), (req, res) => {
   const total = issuesStore.length;
   const resolved = issuesStore.filter(i => i.status === 'resolved').length;
   const inProgress = issuesStore.filter(i => i.status === 'in_progress').length;

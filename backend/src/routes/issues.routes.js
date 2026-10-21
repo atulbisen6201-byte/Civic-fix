@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { issuesStore } from '../data/mockStore.js';
 import { supabase, isSupabaseConfigured } from '../config/supabase.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -116,7 +117,7 @@ router.get('/:id', async (req, res, next) => {
 });
 
 // POST /api/issues - Report a new issue
-router.post('/', async (req, res, next) => {
+router.post('/', requireAuth, async (req, res, next) => {
   try {
     const {
       title,
@@ -124,11 +125,12 @@ router.post('/', async (req, res, next) => {
       category,
       priority = 'medium',
       location,
-      citizen_id = 'citizen-101',
-      citizen_name = 'Citizen Reporter',
-      citizen_email,
       images = []
     } = req.body;
+
+    const citizen_id = req.user.id;
+    const citizen_name = req.user.name;
+    const citizen_email = req.user.email;
 
     if (!title || !description || !category || !location) {
       return res.status(400).json({
@@ -182,10 +184,10 @@ router.post('/', async (req, res, next) => {
 });
 
 // PATCH /api/issues/:id/status - Update issue status
-router.patch('/:id/status', async (req, res, next) => {
+router.patch('/:id/status', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { status, resolution_notes, resolution_evidence_url, rejection_reason, reopen_reason, performed_by = 'Municipal Officer', role = 'staff' } = req.body;
+    const { status, resolution_notes, resolution_evidence_url, rejection_reason, reopen_reason } = req.body;
 
     const issueIndex = issuesStore.findIndex(i => i.id === id || i.ticket_number === id);
     if (issueIndex === -1) {
@@ -193,6 +195,24 @@ router.patch('/:id/status', async (req, res, next) => {
     }
 
     const issue = issuesStore[issueIndex];
+
+    // Authorization check based on requested status transition
+    if (status === 'reopened') {
+      if (issue.citizen_id !== req.user.id && !['staff', 'admin'].includes(req.user.role)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden: Only the reporting citizen, staff, or admin can reopen this issue'
+        });
+      }
+    } else if (['assigned', 'in_progress', 'resolved', 'rejected', 'under_review'].includes(status)) {
+      if (!['staff', 'admin'].includes(req.user.role)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden: Only municipal staff or administrators can update complaint status'
+        });
+      }
+    }
+
     issue.status = status || issue.status;
     issue.updated_at = new Date().toISOString();
 
@@ -208,15 +228,15 @@ router.patch('/:id/status', async (req, res, next) => {
       issue.reopened_at = new Date().toISOString();
     }
 
-    // Add timeline event
+    // Add authoritative timeline event from verified user
     issue.timeline.push({
       id: `t-${Date.now()}`,
       complaint_id: issue.id,
       status: issue.status,
       title: `Status changed to ${issue.status}`,
       description: resolution_notes || rejection_reason || reopen_reason || `Updated to ${issue.status}`,
-      performed_by_name: performed_by,
-      role,
+      performed_by_name: req.user.name,
+      role: req.user.role,
       timestamp: new Date().toISOString()
     });
 
@@ -231,7 +251,7 @@ router.patch('/:id/status', async (req, res, next) => {
 });
 
 // POST /api/issues/:id/upvote - Upvote an issue
-router.post('/:id/upvote', async (req, res, next) => {
+router.post('/:id/upvote', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
     const issue = issuesStore.find(i => i.id === id || i.ticket_number === id);
@@ -247,10 +267,21 @@ router.post('/:id/upvote', async (req, res, next) => {
 });
 
 // POST /api/issues/:id/comments - Add note or comment
-router.post('/:id/comments', async (req, res, next) => {
+router.post('/:id/comments', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { content, user_name = 'Staff Member', user_role = 'staff', is_internal = false } = req.body;
+    const { content, is_internal = false } = req.body;
+
+    if (!content || !content.trim()) {
+      return res.status(400).json({ success: false, message: 'Comment content is required' });
+    }
+
+    if (is_internal && !['staff', 'admin'].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only staff and administrators can create internal operational notes'
+      });
+    }
 
     const issue = issuesStore.find(i => i.id === id || i.ticket_number === id);
     if (!issue) {
@@ -260,10 +291,10 @@ router.post('/:id/comments', async (req, res, next) => {
     const comment = {
       id: `c-${Date.now()}`,
       complaint_id: issue.id,
-      user_id: 'user-current',
-      user_name,
-      user_role,
-      content,
+      user_id: req.user.id,
+      user_name: req.user.name,
+      user_role: req.user.role,
+      content: content.trim(),
       created_at: new Date().toISOString(),
       is_internal: Boolean(is_internal)
     };
@@ -276,7 +307,7 @@ router.post('/:id/comments', async (req, res, next) => {
 });
 
 // POST /api/issues/:id/feedback - Citizen review after resolution
-router.post('/:id/feedback', async (req, res, next) => {
+router.post('/:id/feedback', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
     const { rating, comment } = req.body;
@@ -284,6 +315,13 @@ router.post('/:id/feedback', async (req, res, next) => {
     const issue = issuesStore.find(i => i.id === id || i.ticket_number === id);
     if (!issue) {
       return res.status(404).json({ success: false, message: 'Issue not found' });
+    }
+
+    if (issue.citizen_id !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only the reporting citizen can provide feedback on this complaint'
+      });
     }
 
     issue.feedback_rating = Number(rating) || 5;
@@ -295,5 +333,6 @@ router.post('/:id/feedback', async (req, res, next) => {
     next(err);
   }
 });
+
 
 export default router;

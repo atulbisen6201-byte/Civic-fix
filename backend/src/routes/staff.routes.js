@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { staffMembers, issuesStore } from '../data/mockStore.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 
-// GET /api/staff - List staff members
-router.get('/', (req, res) => {
+// GET /api/staff - List staff members (Staff and Admin only)
+router.get('/', requireAuth, requireRole(['staff', 'admin']), (req, res) => {
   res.json({
     success: true,
     count: staffMembers.length,
@@ -12,8 +13,8 @@ router.get('/', (req, res) => {
   });
 });
 
-// POST /api/staff/assign - Assign an issue to staff member
-router.post('/assign', (req, res) => {
+// POST /api/staff/assign - Assign an issue to staff member (Admin only)
+router.post('/assign', requireAuth, requireRole(['admin']), (req, res) => {
   const { complaint_id, staff_id, department } = req.body;
 
   if (!complaint_id || !staff_id) {
@@ -42,8 +43,8 @@ router.post('/assign', (req, res) => {
     status: 'assigned',
     title: 'Assigned to Staff',
     description: `Assigned to ${issue.assigned_staff_name} (${issue.assigned_department})`,
-    performed_by_name: 'Administrator',
-    role: 'admin',
+    performed_by_name: req.user.name,
+    role: req.user.role,
     timestamp: new Date().toISOString()
   });
 
@@ -55,3 +56,4 @@ router.post('/assign', (req, res) => {
 });
 
 export default router;
+

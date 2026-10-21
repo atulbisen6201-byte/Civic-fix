@@ -14,7 +14,7 @@ import {
   Users,
   Info
 } from 'lucide-react';
-import { useAuth, AUTHORIZED_MUNICIPAL_ACCOUNTS } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { Card, CardContent } from '../common/Card';

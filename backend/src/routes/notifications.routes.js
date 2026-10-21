@@ -1,16 +1,13 @@
 import { Router } from 'express';
 import { notificationsStore } from '../data/mockStore.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// GET /api/notifications
-router.get('/', (req, res) => {
-  const { user_id } = req.query;
-  let results = [...notificationsStore];
-
-  if (user_id) {
-    results = results.filter(n => n.user_id === user_id);
-  }
+// GET /api/notifications - Get notifications for the authenticated user
+router.get('/', requireAuth, (req, res) => {
+  const user_id = req.user.id;
+  const results = notificationsStore.filter(n => n.user_id === user_id);
 
   res.json({
     success: true,
@@ -20,8 +17,8 @@ router.get('/', (req, res) => {
   });
 });
 
-// PATCH /api/notifications/:id/read
-router.patch('/:id/read', (req, res) => {
+// PATCH /api/notifications/:id/read - Mark notification as read
+router.patch('/:id/read', requireAuth, (req, res) => {
   const { id } = req.params;
   const notif = notificationsStore.find(n => n.id === id);
 
@@ -29,15 +26,19 @@ router.patch('/:id/read', (req, res) => {
     return res.status(404).json({ success: false, message: 'Notification not found' });
   }
 
+  if (notif.user_id !== req.user.id) {
+    return res.status(403).json({ success: false, message: 'Forbidden: Cannot modify another user notifications' });
+  }
+
   notif.read = true;
   res.json({ success: true, data: notif });
 });
 
-// PATCH /api/notifications/read-all
-router.patch('/read-all', (req, res) => {
-  const { user_id } = req.body;
+// PATCH /api/notifications/read-all - Mark all user notifications as read
+router.patch('/read-all', requireAuth, (req, res) => {
+  const user_id = req.user.id;
   notificationsStore.forEach(n => {
-    if (!user_id || n.user_id === user_id) {
+    if (n.user_id === user_id) {
       n.read = true;
     }
   });
@@ -46,3 +47,4 @@ router.patch('/read-all', (req, res) => {
 });
 
 export default router;
+

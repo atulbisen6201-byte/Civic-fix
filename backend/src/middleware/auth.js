@@ -12,43 +12,73 @@ export const requireAuth = async (req, res, next) => {
 
   const token = authHeader.split(' ')[1];
 
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data: { user }, error } = await supabase.auth.getUser(token);
-      if (error || !user) {
-        return res.status(401).json({
-          success: false,
-          message: 'Unauthorized: Invalid Supabase token'
-        });
-      }
-      req.user = user;
-      return next();
-    } catch (err) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication failed'
-      });
-    }
+  if (!isSupabaseConfigured || !supabase) {
+    return res.status(503).json({
+      success: false,
+      message: 'Authentication service unavailable: Supabase credentials are not configured on backend'
+    });
   }
 
-  // Demo fallback mode for local testing
-  req.user = {
-    id: 'demo-user-1',
-    email: 'citizen@civicfix.org',
-    role: req.headers['x-demo-role'] || 'citizen'
-  };
-  return next();
+  try {
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized: Invalid or expired token'
+      });
+    }
+
+    // Authoritative role lookup from public.profiles table
+    const { data: profile, error: profileErr } = await supabase
+      .from('profiles')
+      .select('id, name, email, role, department, status')
+      .eq('id', user.id)
+      .single();
+
+    if (profile && profile.status === 'suspended') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Account has been suspended by municipal administration'
+      });
+    }
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      name: profile?.name || user.user_metadata?.name || user.email?.split('@')[0] || 'User',
+      role: profile?.role || 'citizen',
+      department: profile?.department || null,
+      status: profile?.status || 'active',
+      profile: profile || null
+    };
+
+    return next();
+  } catch (err) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication failed',
+      error: err.message
+    });
+  }
 };
 
 export const requireRole = (roles = []) => {
   return (req, res, next) => {
-    const userRole = req.user?.role || req.headers['x-demo-role'] || 'citizen';
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized: Authentication required before checking permissions'
+      });
+    }
+
+    const userRole = req.user.role;
     if (!roles.includes(userRole)) {
       return res.status(403).json({
         success: false,
-        message: `Forbidden: Requires one of [${roles.join(', ')}] role`
+        message: `Forbidden: Requires one of [${roles.join(', ')}] role. Current role: ${userRole}`
       });
     }
     next();
   };
 };
+
