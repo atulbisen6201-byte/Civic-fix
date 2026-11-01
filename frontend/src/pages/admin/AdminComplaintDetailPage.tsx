@@ -19,6 +19,8 @@ import {
   Image as ImageIcon,
   ExternalLink
 } from 'lucide-react';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import L from 'leaflet';
 import { IssueService } from '../../services/issues.service';
 import { Complaint, ComplaintStatus, ComplaintPriority, ComplaintCategory, ComplaintComment, StaffMember } from '../../types';
 import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
@@ -239,6 +241,32 @@ export const AdminComplaintDetailPage: React.FC = () => {
     ? [complaint.image_url] 
     : [];
 
+  const detailPinIcon = L.divIcon({
+    className: 'detail-pin',
+    html: `
+      <div style="
+        background-color: #176B65;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 2px solid white;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+      ">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+      </div>
+    `,
+    iconSize: [28, 28],
+    iconAnchor: [14, 28],
+    popupAnchor: [0, -28],
+  });
+
   return (
     <div className="space-y-6">
       {/* Top back navigation */}
@@ -340,6 +368,44 @@ export const AdminComplaintDetailPage: React.FC = () => {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* Geographic Inspection Map */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-forest-700" />
+                  <span>Geographic Location & Field Coordinates</span>
+                </h3>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {complaint.location.lat.toFixed(5)}, {complaint.location.lng.toFixed(5)}
+                </span>
+              </div>
+              <div className="h-56 w-full rounded-2xl overflow-hidden border border-slate-200 shadow-subtle">
+                <MapContainer
+                  center={[complaint.location.lat, complaint.location.lng]}
+                  zoom={15}
+                  scrollWheelZoom={false}
+                  className="h-full w-full"
+                >
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  <Marker
+                    position={[complaint.location.lat, complaint.location.lng]}
+                    icon={detailPinIcon}
+                  >
+                    <Popup>
+                      <div className="text-xs font-bold p-1">
+                        <p className="font-mono text-forest-800">{complaint.ticket_number}</p>
+                        <p className="font-medium text-navy-900 mt-0.5">{complaint.title}</p>
+                        <p className="font-normal text-slate-500 mt-0.5">{complaint.location.address}</p>
+                      </div>
+                    </Popup>
+                  </Marker>
+                </MapContainer>
+              </div>
             </div>
 
             {/* Resolution Evidence (if resolved) */}

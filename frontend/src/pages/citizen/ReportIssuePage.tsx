@@ -100,10 +100,16 @@ export const ReportIssuePage: React.FC = () => {
   
   // Duplicate issues detection
   const [duplicateWarning, setDuplicateWarning] = useState<Complaint[]>([]);
-  
-  // Submission
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [confirmedComplaint, setConfirmedComplaint] = useState<Complaint | null>(null);
+  const [upvotedDuplicateIds, setUpvotedDuplicateIds] = useState<Record<string, boolean>>({});
+
+  const handleUpvoteDuplicate = async (comp: Complaint) => {
+    try {
+      await IssueService.toggleUpvote(comp.id);
+      setUpvotedDuplicateIds(prev => ({ ...prev, [comp.id]: true }));
+    } catch (err) {
+      console.warn('Error upvoting duplicate issue:', err);
+    }
+  };
 
   // Check for duplicate issues when Category, Location, or Title changes
   useEffect(() => {
@@ -210,10 +216,30 @@ export const ReportIssuePage: React.FC = () => {
   };
 
   const handleUseCurrentLocation = () => {
-    setCoordinates([28.618, 77.209]);
-    setAddress('Outer Ring Road, Near Gate 2, Metro Pillar 42');
-    setLandmark('Opposite City Health Clinic');
-    setWard('Ward 24 - Central Zone');
+    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(5));
+          const lng = Number(pos.coords.longitude.toFixed(5));
+          setCoordinates([lat, lng]);
+          setAddress(`GPS Detected: ${lat}, ${lng}`);
+          setLandmark('Current Resident Location Pin');
+          setWard('Ward 24 - Central Zone');
+        },
+        () => {
+          setCoordinates([28.618, 77.209]);
+          setAddress('Outer Ring Road, Near Gate 2, Metro Pillar 42');
+          setLandmark('Opposite City Health Clinic');
+          setWard('Ward 24 - Central Zone');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    } else {
+      setCoordinates([28.618, 77.209]);
+      setAddress('Outer Ring Road, Near Gate 2, Metro Pillar 42');
+      setLandmark('Opposite City Health Clinic');
+      setWard('Ward 24 - Central Zone');
+    }
   };
 
   const handleSubmit = async () => {
@@ -382,7 +408,23 @@ export const ReportIssuePage: React.FC = () => {
           <p className="text-xs text-amber-800 leading-relaxed">
             Another resident has already reported: <strong>"{duplicateWarning[0].title}"</strong> ({duplicateWarning[0].ticket_number}) in {duplicateWarning[0].location.address}.
           </p>
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => handleUpvoteDuplicate(duplicateWarning[0])}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
+                upvotedDuplicateIds[duplicateWarning[0].id]
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-amber-600 hover:bg-amber-700 text-white'
+              }`}
+            >
+              <ThumbsUp className="w-3.5 h-3.5" />
+              <span>
+                {upvotedDuplicateIds[duplicateWarning[0].id]
+                  ? 'Upvoted! (+1)'
+                  : 'Upvote Existing Issue (+1)'}
+              </span>
+            </button>
             <Link
               to={`/issues/${duplicateWarning[0].id}`}
               target="_blank"

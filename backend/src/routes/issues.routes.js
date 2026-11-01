@@ -1,9 +1,28 @@
 import { Router } from 'express';
-import { issuesStore } from '../data/mockStore.js';
+import { issuesStore, notificationsStore } from '../data/mockStore.js';
 import { supabase, isSupabaseConfigured } from '../config/supabase.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, optionalAuth } from '../middleware/auth.js';
 
 const router = Router();
+
+// Helper to sanitize internal operational notes from public or citizen viewers
+const sanitizeIssueForUser = (issue, user) => {
+  if (!issue) return issue;
+  const isAuthorizedStaffOrAdmin = user && ['staff', 'admin'].includes(user.role);
+  if (isAuthorizedStaffOrAdmin) {
+    return issue;
+  }
+
+  // Clone and sanitize comments & timeline
+  const sanitized = { ...issue };
+  if (Array.isArray(sanitized.comments)) {
+    sanitized.comments = sanitized.comments.filter(c => !c.is_internal);
+  }
+  if (Array.isArray(sanitized.timeline)) {
+    sanitized.timeline = sanitized.timeline.filter(t => !t.is_internal && !t.title?.toLowerCase().includes('internal note'));
+  }
+  return sanitized;
+};
 
 // Helper to generate next ticket number
 const generateTicketNumber = () => {
@@ -13,7 +32,7 @@ const generateTicketNumber = () => {
 };
 
 // GET /api/issues - List issues with query filters
-router.get('/', async (req, res, next) => {
+router.get('/', optionalAuth, async (req, res, next) => {
   try {
     const { category, status, priority, ward, search, citizen_id, assigned_staff_id, sortBy } = req.query;
 
@@ -21,8 +40,7 @@ router.get('/', async (req, res, next) => {
       let query = supabase.from('issues').select(`
         *,
         images:issue_images(image_url),
-        timeline:issue_updates(*),
-        comments:issue_comments(*)
+        timeline:issue_updates(*)
       `);
 
       if (category && category !== 'all') query = query.eq('category', category);
@@ -83,26 +101,27 @@ router.get('/', async (req, res, next) => {
       results.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     }
 
-    return res.json({ success: true, count: results.length, data: results });
+    const sanitizedResults = results.map(i => sanitizeIssueForUser(i, req.user));
+    return res.json({ success: true, count: sanitizedResults.length, data: sanitizedResults });
   } catch (err) {
     next(err);
   }
 });
 
 // GET /api/issues/:id - Get single issue details
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', optionalAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
 
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('issues')
-        .select(`*, images:issue_images(image_url), timeline:issue_updates(*), comments:issue_comments(*)`)
+        .select(`*, images:issue_images(image_url), timeline:issue_updates(*)`)
         .or(`id.eq.${id},ticket_number.eq.${id}`)
         .single();
 
       if (error) return res.status(404).json({ success: false, message: 'Issue not found' });
-      return res.json({ success: true, data });
+      return res.json({ success: true, data: sanitizeIssueForUser(data, req.user) });
     }
 
     const issue = issuesStore.find(i => i.id === id || i.ticket_number.toLowerCase() === id.toLowerCase());
@@ -110,7 +129,7 @@ router.get('/:id', async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Issue not found' });
     }
 
-    return res.json({ success: true, data: issue });
+    return res.json({ success: true, data: sanitizeIssueForUser(issue, req.user) });
   } catch (err) {
     next(err);
   }
@@ -173,6 +192,75 @@ router.post('/', requireAuth, async (req, res, next) => {
 
     issuesStore.unshift(newIssue);
 
+    // Notify citizen in-memory
+    notificationsStore.unshift({
+      id: `notif-${Date.now()}`,
+      user_id: citizen_id,
+      title: 'Complaint Lodged Successfully',
+      message: `Your grievance "${title}" has been registered with ticket ${ticketNumber}.`,
+      complaint_id: newIssue.id,
+      ticket_number: ticketNumber,
+      read: false,
+      created_at: new Date().toISOString(),
+      type: 'status_change'
+    });
+
+    // Supabase sync if configured
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data: dbIssue, error: dbErr } = await supabase
+          .from('issues')
+          .insert([{
+            ticket_number: ticketNumber,
+            title,
+            description,
+            category,
+            priority,
+            status: 'reported',
+            location: typeof location === 'string' ? { address: location, lat: 28.6139, lng: 77.2090 } : location,
+            citizen_id,
+            citizen_name,
+            citizen_email
+          }])
+          .select()
+          .single();
+
+        if (!dbErr && dbIssue) {
+          const imgList = Array.isArray(images) ? images : [images];
+          if (imgList.length > 0) {
+            await supabase.from('issue_images').insert(
+              imgList.map(url => ({
+                issue_id: dbIssue.id,
+                storage_path: url,
+                image_url: url,
+                uploaded_by: citizen_id
+              }))
+            );
+          }
+
+          await supabase.from('issue_updates').insert([{
+            issue_id: dbIssue.id,
+            new_status: 'reported',
+            title: 'Complaint Registered',
+            description: `Grievance registered via municipal portal.`,
+            performed_by: citizen_id,
+            performed_by_name: citizen_name,
+            role: 'citizen'
+          }]);
+
+          await supabase.from('notifications').insert([{
+            user_id: citizen_id,
+            issue_id: dbIssue.id,
+            title: 'Complaint Lodged Successfully',
+            message: `Your grievance "${title}" has been registered with ticket ${ticketNumber}.`,
+            type: 'status_change'
+          }]);
+        }
+      } catch (err) {
+        console.warn('Backend Supabase sync error on create:', err.message);
+      }
+    }
+
     return res.status(201).json({
       success: true,
       message: 'Complaint successfully registered',
@@ -201,15 +289,40 @@ router.patch('/:id/status', requireAuth, async (req, res, next) => {
       if (issue.citizen_id !== req.user.id && !['staff', 'admin'].includes(req.user.role)) {
         return res.status(403).json({
           success: false,
-          message: 'Forbidden: Only the reporting citizen, staff, or admin can reopen this issue'
+          message: 'Forbidden: Only the reporting citizen can reopen their own resolved issue'
         });
       }
-    } else if (['assigned', 'in_progress', 'resolved', 'rejected', 'under_review'].includes(status)) {
+    } else if (status === 'rejected' || status === 'under_review') {
+      // Rejection and Review/Triage are strictly Administrator operations
+      if (req.user.role !== 'admin') {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden: Only municipal administrators can review or reject complaints'
+        });
+      }
+    } else if (['assigned', 'in_progress', 'resolved'].includes(status)) {
       if (!['staff', 'admin'].includes(req.user.role)) {
         return res.status(403).json({
           success: false,
-          message: 'Forbidden: Only municipal staff or administrators can update complaint status'
+          message: 'Forbidden: Only municipal staff or administrators can update complaint work status'
         });
+      }
+
+      // If staff, verify assignment or department scope
+      if (req.user.role === 'staff') {
+        const isAssignedOfficer =
+          issue.assigned_staff_id === req.user.id ||
+          issue.assigned_staff_name === req.user.name;
+        const isDeptStaff =
+          Boolean(req.user.department) &&
+          issue.assigned_department === req.user.department;
+
+        if (!isAssignedOfficer && !isDeptStaff) {
+          return res.status(403).json({
+            success: false,
+            message: 'Forbidden: Staff officers can only manage issues assigned directly to them or within their designated department'
+          });
+        }
       }
     }
 
@@ -239,6 +352,79 @@ router.patch('/:id/status', requireAuth, async (req, res, next) => {
       role: req.user.role,
       timestamp: new Date().toISOString()
     });
+
+    // In-memory notification dispatch
+    const statusMessages = {
+      assigned: `Your complaint ${issue.ticket_number} has been assigned to ${issue.assigned_staff_name || 'Department Officer'}.`,
+      in_progress: `Work has commenced on site for complaint ${issue.ticket_number}.`,
+      resolved: `Your complaint ${issue.ticket_number} has been marked as Resolved. Please verify and provide feedback.`,
+      rejected: `Your complaint ${issue.ticket_number} was reviewed and rejected. Reason: ${rejection_reason || 'Outside municipal jurisdiction'}.`,
+      reopened: `Complaint ${issue.ticket_number} has been reopened for physical reinspection.`
+    };
+
+    if (statusMessages[status]) {
+      notificationsStore.unshift({
+        id: `notif-${Date.now()}`,
+        user_id: issue.citizen_id,
+        title: `Status: ${status.replace('_', ' ').toUpperCase()}`,
+        message: statusMessages[status],
+        complaint_id: issue.id,
+        ticket_number: issue.ticket_number,
+        read: false,
+        created_at: new Date().toISOString(),
+        type: status === 'reopened' ? 'reopened' : 'status_change'
+      });
+    }
+
+    // Sync with Supabase if configured
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const dbUpdates = {
+          status: issue.status,
+          updated_at: issue.updated_at
+        };
+        if (status === 'resolved') {
+          dbUpdates.resolution_notes = resolution_notes;
+          dbUpdates.resolution_evidence_url = resolution_evidence_url;
+          dbUpdates.resolved_at = issue.resolved_at;
+        } else if (status === 'rejected') {
+          dbUpdates.rejection_reason = rejection_reason;
+          dbUpdates.rejected_at = issue.rejected_at;
+        } else if (status === 'reopened') {
+          dbUpdates.reopen_reason = reopen_reason;
+          dbUpdates.reopened_at = issue.reopened_at;
+        }
+
+        await supabase
+          .from('issues')
+          .update(dbUpdates)
+          .or(`id.eq.${issue.id},ticket_number.eq.${issue.ticket_number}`);
+
+        await supabase.from('issue_updates').insert([{
+          issue_id: issue.id,
+          old_status: issue.status,
+          new_status: status,
+          title: `Status changed to ${status}`,
+          description: resolution_notes || rejection_reason || reopen_reason || `Updated to ${status}`,
+          performed_by: req.user.id,
+          performed_by_name: req.user.name,
+          role: req.user.role,
+          attachment_url: resolution_evidence_url
+        }]);
+
+        if (statusMessages[status]) {
+          await supabase.from('notifications').insert([{
+            user_id: issue.citizen_id,
+            issue_id: issue.id,
+            title: `Status: ${status.replace('_', ' ').toUpperCase()}`,
+            message: statusMessages[status],
+            type: status === 'reopened' ? 'reopened' : 'status_change'
+          }]);
+        }
+      } catch (err) {
+        console.warn('Backend Supabase sync error on status update:', err.message);
+      }
+    }
 
     return res.json({
       success: true,
@@ -300,6 +486,23 @@ router.post('/:id/comments', requireAuth, async (req, res, next) => {
     };
 
     issue.comments.push(comment);
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('issue_updates').insert([{
+          issue_id: issue.id,
+          title: is_internal ? 'Internal Staff Note' : 'Citizen Comment',
+          description: content.trim(),
+          performed_by: req.user.id,
+          performed_by_name: req.user.name,
+          role: req.user.role,
+          is_internal: Boolean(is_internal)
+        }]);
+      } catch (err) {
+        console.warn('Backend Supabase comment sync error:', err.message);
+      }
+    }
+
     return res.status(201).json({ success: true, data: comment });
   } catch (err) {
     next(err);
@@ -327,6 +530,19 @@ router.post('/:id/feedback', requireAuth, async (req, res, next) => {
     issue.feedback_rating = Number(rating) || 5;
     issue.feedback_comment = comment || '';
     issue.feedback_submitted_at = new Date().toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('issue_feedback').insert([{
+          issue_id: issue.id,
+          citizen_id: req.user.id,
+          rating: issue.feedback_rating,
+          comment: issue.feedback_comment
+        }]);
+      } catch (err) {
+        console.warn('Backend Supabase feedback sync error:', err.message);
+      }
+    }
 
     return res.json({ success: true, message: 'Feedback submitted successfully', data: issue });
   } catch (err) {

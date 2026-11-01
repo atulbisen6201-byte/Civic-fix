@@ -259,12 +259,12 @@ export const Navbar: React.FC = () => {
                 </Link>
                 <Link to="/register">
                   <Button
-                    variant={isLoginPage ? 'ghost' : 'primary'}
+                    variant={isRegisterPage ? 'primary' : 'ghost'}
                     size="sm"
                     className={`text-xs px-4 py-1.5 transition-all ${
-                      isLoginPage
-                        ? 'cylindrical-pill text-slate-700 hover:text-forest-900 font-semibold'
-                        : 'cylindrical-pill-active font-bold'
+                      isRegisterPage
+                        ? 'cylindrical-pill-active font-bold'
+                        : 'cylindrical-pill text-slate-700 hover:text-forest-900 font-semibold'
                     }`}
                   >
                     Sign Up
@@ -361,11 +361,11 @@ export const Navbar: React.FC = () => {
                   </Link>
                   <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
                     <Button
-                      variant={isLoginPage ? 'outline' : 'primary'}
+                      variant={isRegisterPage ? 'primary' : 'outline'}
                       className={`w-full justify-center text-xs py-2 transition-all ${
-                        isLoginPage
-                          ? 'cylindrical-pill text-slate-700 font-semibold'
-                          : 'cylindrical-pill-active font-bold'
+                        isRegisterPage
+                          ? 'cylindrical-pill-active font-bold'
+                          : 'cylindrical-pill text-slate-700 font-semibold'
                       }`}
                     >
                       Sign Up

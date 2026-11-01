@@ -73,11 +73,11 @@ export const StatusBadge: React.FC<{ status: ComplaintStatus; className?: string
       case 'assigned':
         return <Clock className="w-3.5 h-3.5 text-indigo-600" />;
       case 'in_progress':
-        return <Clock className="w-3.5 h-3.5 text-blue-600 animate-pulse" />;
+        return <Clock className="w-3.5 h-3.5 text-blue-600" />;
       case 'resolved':
         return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />;
       case 'reopened':
-        return <AlertCircle className="w-3.5 h-3.5 text-orange-600 animate-bounce" />;
+        return <AlertCircle className="w-3.5 h-3.5 text-orange-600" />;
       case 'rejected':
         return <XCircle className="w-3.5 h-3.5 text-rose-600" />;
       default:

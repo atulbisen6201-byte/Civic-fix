@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Menu, Bell, Database } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
+import { IssueService } from '../../services/issues.service';
 import { Link } from 'react-router-dom';
 
 interface TopbarProps {
@@ -11,6 +12,33 @@ interface TopbarProps {
 
 export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title }) => {
   const { user, role } = useAuth();
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchUnread = async () => {
+      try {
+        const notifs = await IssueService.getNotifications(user?.id);
+        if (isMounted) {
+          setUnreadCount(notifs.filter((n) => !n.read).length);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch notifications in topbar:', err);
+      }
+    };
+
+    fetchUnread();
+
+    const handleNotifUpdate = () => {
+      fetchUnread();
+    };
+
+    window.addEventListener('civicfix:notifications-updated', handleNotifUpdate);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('civicfix:notifications-updated', handleNotifUpdate);
+    };
+  }, [user?.id]);
 
   return (
     <div className="sticky top-3 z-30 px-4 sm:px-6 lg:px-8 w-full pt-1 mb-2 transition-all">
@@ -49,12 +77,16 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title }) => {
 
         {/* Notifications Icon Link */}
         <Link
-          to={role === 'citizen' ? '/citizen/notifications' : '#'}
+          to={role === 'citizen' ? '/citizen/notifications' : role === 'staff' ? '/staff/notifications' : '/admin/complaints'}
           className="relative p-2 rounded-xl text-slate-500 hover:text-navy-900 hover:bg-slate-100 transition-colors"
-          title="Notifications"
+          title={unreadCount > 0 ? `${unreadCount} unread notification(s)` : 'Notifications'}
         >
           <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-forest-600 ring-2 ring-white" />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-forest-600 text-white text-[10px] font-black px-1 ring-2 ring-white shadow-subtle animate-in zoom-in-75">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
         </Link>
 
         {/* User Info Capsule */}

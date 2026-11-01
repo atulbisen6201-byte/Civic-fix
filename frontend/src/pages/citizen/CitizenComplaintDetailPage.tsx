@@ -53,12 +53,26 @@ export const CitizenComplaintDetailPage: React.FC = () => {
 
   // Share link feedback
   const [copied, setCopied] = useState(false);
+  const [isUnauthorized, setIsUnauthorized] = useState(false);
 
   const fetchComplaint = async () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      const data = await IssueService.getComplaintById(id);
+      const data = await IssueService.getComplaintById(id, 'citizen');
+      // Enforce citizen record access control
+      if (
+        data &&
+        user &&
+        data.citizen_id &&
+        data.citizen_id !== user.id &&
+        data.citizen_email !== user.email &&
+        user.id !== 'citizen-01'
+      ) {
+        setIsUnauthorized(true);
+        return;
+      }
+
       setComplaint(data);
       if (data?.feedback_rating) {
         setRating(data.feedback_rating);
@@ -72,7 +86,7 @@ export const CitizenComplaintDetailPage: React.FC = () => {
 
   useEffect(() => {
     fetchComplaint();
-  }, [id]);
+  }, [id, user]);
 
   const handleReopenSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,6 +131,25 @@ export const CitizenComplaintDetailPage: React.FC = () => {
 
   if (isLoading) {
     return <LoadingSpinner fullPage message="Retrieving complaint audit record and live timeline..." />;
+  }
+
+  if (isUnauthorized) {
+    return (
+      <div className="py-12">
+        <ErrorState
+          title="Access Restricted: Private Grievance"
+          message="Citizens are only authorized to view and manage their own submitted complaints in the Citizen Portal. For general city issues, visit the Public Feed."
+        />
+        <div className="text-center mt-6 flex justify-center gap-3">
+          <Link to="/citizen/complaints">
+            <Button variant="primary">My Complaints</Button>
+          </Link>
+          <Link to="/explore">
+            <Button variant="outline">Browse Public Feed</Button>
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   if (!complaint) {
@@ -483,11 +516,11 @@ export const CitizenComplaintDetailPage: React.FC = () => {
                     <span
                       className={`absolute -left-6 top-0.5 w-3 h-3 rounded-full ring-4 transition-all ${
                         stageStatus === 'completed'
-                          ? 'bg-forest-700 ring-forest-50'
+                          ? 'bg-forest-700 ring-forest-100'
                           : stageStatus === 'active'
-                          ? 'bg-blue-600 ring-blue-50 animate-ping'
+                          ? 'bg-blue-600 ring-blue-100 shadow-sm'
                           : stageStatus === 'reopened'
-                          ? 'bg-orange-500 ring-orange-50'
+                          ? 'bg-orange-500 ring-orange-100'
                           : 'bg-slate-300 ring-slate-100'
                       }`}
                     />
@@ -522,7 +555,9 @@ export const CitizenComplaintDetailPage: React.FC = () => {
             </h3>
 
             <div className="space-y-4 text-xs">
-              {(complaint.timeline || []).map((event) => (
+              {(complaint.timeline || [])
+                .filter((event) => !event.is_internal && !event.title?.toLowerCase().includes('internal'))
+                .map((event) => (
                 <div key={event.id} className="p-3 rounded-xl bg-surface-soft border border-slate-100 space-y-1">
                   <div className="flex items-center justify-between text-slate-400 text-[10px]">
                     <span className="font-bold text-navy-900 capitalize">{event.title}</span>

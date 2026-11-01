@@ -176,6 +176,18 @@ export const initialIssues = [
 
 export const staffMembers = [
   {
+    id: 'staff-01',
+    name: 'Vikram Patel',
+    email: 'staff@civicfix.gov',
+    phone: '+91 99887 76655',
+    department: 'Public Works Department (PWD)',
+    role: 'Senior Field Engineer',
+    avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200',
+    activeTicketsCount: 3,
+    resolvedTicketsCount: 74,
+    status: 'On Field Duty'
+  },
+  {
     id: 'staff-201',
     name: 'Ramesh Verma',
     email: 'ramesh.verma@civicfix.gov',

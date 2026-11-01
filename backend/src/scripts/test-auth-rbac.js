@@ -1,11 +1,5 @@
-import app from '../server.js';
-import http from 'http';
-
 async function runTests() {
-  const server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, resolve));
-  const port = server.address().port;
-  const baseUrl = `http://localhost:${port}/api`;
+  const baseUrl = process.env.TEST_API_URL || 'http://localhost:5000/api';
 
   console.log(`\n============================================================`);
   console.log(`🧪 Running CivicFix RBAC & Authentication Security Test Suite`);
@@ -107,7 +101,32 @@ async function runTests() {
     if (res.status !== 401) throw new Error(`Expected 401, got ${res.status}`);
   });
 
-  server.close();
+  // 10. Public Feed & City Incidents Map accessible without login
+  await test('Public Feed & City Issues endpoint GET /api/issues is accessible without authentication (200)', async () => {
+    const res = await fetch(`${baseUrl}/issues`);
+    if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
+    const body = await res.json();
+    if (!body.success || !Array.isArray(body.data)) throw new Error('Expected successful array response');
+  });
+
+  // 11. Internal notes leak prevention: sanitized from public/unauthenticated requests
+  await test('Internal staff notes are NEVER exposed in public grievance details (Sanitized)', async () => {
+    const listRes = await fetch(`${baseUrl}/issues`);
+    const listBody = await listRes.json();
+    const targetId = listBody.data?.[0]?.id || 'issue-1';
+    
+    const res = await fetch(`${baseUrl}/issues/${targetId}`);
+    if (res.status !== 200) throw new Error(`Expected 200, got ${res.status}`);
+    const body = await res.json();
+    const issue = body.data;
+    if (issue.comments && issue.comments.some(c => c.is_internal)) {
+      throw new Error('SECURITY VIOLATION: Internal staff comments leaked to public unauthenticated viewer!');
+    }
+    if (issue.timeline && issue.timeline.some(t => t.is_internal || t.title?.toLowerCase().includes('internal note'))) {
+      throw new Error('SECURITY VIOLATION: Internal timeline events leaked to public unauthenticated viewer!');
+    }
+  });
+
 
   console.log(`\n============================================================`);
   console.log(`Results: ${passed} Passed, ${failed} Failed`);

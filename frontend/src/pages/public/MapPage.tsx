@@ -6,7 +6,8 @@ import { Complaint, ComplaintStatus } from '../../types';
 import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
 import { Link } from 'react-router-dom';
-import { MapPin, Navigation, Eye, CheckCircle2 } from 'lucide-react';
+import { MapPin, Navigation, Eye, CheckCircle2, Search, X } from 'lucide-react';
+import { COMPLAINT_CATEGORIES } from '../../lib/constants';
 
 // Custom Pin Icon using Leaflet DivIcon
 const createCustomIcon = (status: ComplaintStatus) => {
@@ -54,6 +55,8 @@ export const MapPage: React.FC = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [search, setSearch] = useState<string>('');
   const [selectedIssue, setSelectedIssue] = useState<Complaint | null>(null);
   const [mobileTab, setMobileTab] = useState<'map' | 'list'>('map');
 
@@ -65,9 +68,17 @@ export const MapPage: React.FC = () => {
     });
   }, []);
 
-  const filtered = complaints.filter((c) =>
-    statusFilter === 'all' ? true : c.status === statusFilter
-  );
+  const filtered = complaints.filter((c) => {
+    const matchesStatus = statusFilter === 'all' ? true : c.status === statusFilter;
+    const matchesCategory = categoryFilter === 'all' ? true : c.category === categoryFilter;
+    const q = search.toLowerCase().trim();
+    const matchesSearch = !q ||
+      c.title.toLowerCase().includes(q) ||
+      c.ticket_number.toLowerCase().includes(q) ||
+      c.location.address.toLowerCase().includes(q) ||
+      (c.location.ward && c.location.ward.toLowerCase().includes(q));
+    return matchesStatus && matchesCategory && matchesSearch;
+  });
 
   const defaultCenter: [number, number] = [28.615, 77.215];
 
@@ -125,8 +136,45 @@ export const MapPage: React.FC = () => {
             </span>
           </div>
 
+          {/* Search Box */}
+          <div className="relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by ward, street, ticket..."
+              className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-300 bg-white text-xs text-navy-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
+            />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Category Dropdown */}
+          <div>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="w-full py-1.5 px-2.5 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-forest-600 cursor-pointer"
+            >
+              <option value="all">All 9 Categories</option>
+              {COMPLAINT_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Quick Status Filter */}
-          <div className="flex gap-1.5 overflow-x-auto text-xs">
+          <div className="flex gap-1.5 overflow-x-auto text-xs scrollbar-none">
             {['all', 'pending', 'in_progress', 'resolved'].map((st) => (
               <button
                 key={st}

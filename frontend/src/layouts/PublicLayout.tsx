@@ -9,7 +9,7 @@ export const PublicLayout: React.FC = () => {
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
 
   return (
-    <div className={`min-h-screen flex flex-col bg-surface-soft selection:bg-forest-100 selection:text-forest-900 ${isAuthPage ? '' : 'pb-16 md:pb-0'}`}>
+    <div className={`min-h-screen flex flex-col bg-[#E8F1EE] selection:bg-[#176B65]/20 selection:text-[#176B65] ${isAuthPage ? '' : 'pb-16 md:pb-0'}`}>
       <Navbar />
       <main className="flex-1">
         <Outlet />

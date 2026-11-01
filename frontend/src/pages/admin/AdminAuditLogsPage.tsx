@@ -18,6 +18,7 @@ import { IssueService } from '../../services/issues.service';
 import { AuditLog } from '../../types';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
+import { Pagination } from '../../components/common/Pagination';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
 import { formatDate } from '../../lib/utils';
 
@@ -26,6 +27,8 @@ export const AdminAuditLogsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
     IssueService.getAuditLogs().then((data) => {
@@ -57,7 +60,10 @@ export const AdminAuditLogsPage: React.FC = () => {
   };
 
   const filteredLogs = logs.filter((log) => {
-    const matchesAction = actionFilter === 'all' || log.action.toLowerCase().includes(actionFilter.toLowerCase());
+    const act = log.action.toLowerCase();
+    const det = log.details.toLowerCase();
+    const key = actionFilter.toLowerCase();
+    const matchesAction = actionFilter === 'all' || act.includes(key) || det.includes(key);
     const q = search.toLowerCase().trim();
     const matchesSearch =
       !q ||
@@ -67,6 +73,12 @@ export const AdminAuditLogsPage: React.FC = () => {
       (log.ticket_number && log.ticket_number.toLowerCase().includes(q));
     return matchesAction && matchesSearch;
   });
+
+  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage) || 1;
+  const paginatedLogs = filteredLogs.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
 
   if (isLoading) {
     return <LoadingSpinner fullPage message="Loading municipal audit logs and cryptographic trail..." />;
@@ -106,15 +118,19 @@ export const AdminAuditLogsPage: React.FC = () => {
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto text-xs pb-1 sm:pb-0">
           {[
             { key: 'all', label: 'All Operations' },
-            { key: 'status', label: 'Status Updates' },
-            { key: 'task', label: 'Dispatches' },
-            { key: 'rejected', label: 'Rejections' },
-            { key: 'category', label: 'Category Fixes' },
-            { key: 'note', label: 'Internal Notes' },
+            { key: 'assign', label: 'Assignments & Dispatches' },
+            { key: 'status', label: 'Status Overrides' },
+            { key: 'category', label: 'Category & SLA Policies' },
+            { key: 'department', label: 'Departments' },
+            { key: 'account', label: 'Account Changes' },
+            { key: 'reject', label: 'Rejections' },
           ].map((tab) => (
             <button
               key={tab.key}
-              onClick={() => setActionFilter(tab.key)}
+              onClick={() => {
+                setActionFilter(tab.key);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1.5 rounded-xl font-semibold capitalize border transition-colors whitespace-nowrap ${
                 actionFilter === tab.key
                   ? 'bg-forest-800 text-white border-forest-800 shadow-subtle'
@@ -130,7 +146,10 @@ export const AdminAuditLogsPage: React.FC = () => {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search by ticket, actor, or action..."
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
           />
@@ -159,7 +178,7 @@ export const AdminAuditLogsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => (
+                paginatedLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
                       {formatDate(log.timestamp)}
@@ -194,6 +213,16 @@ export const AdminAuditLogsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Footer */}
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={filteredLogs.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+          itemName="audit records"
+        />
       </Card>
     </div>
   );

@@ -15,13 +15,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Building2,
-  Calendar
+  Calendar,
+  MapPin,
+  RotateCcw
 } from 'lucide-react';
 import { IssueService } from '../../services/issues.service';
 import { Complaint, ComplaintStatus, ComplaintPriority, ComplaintCategory } from '../../types';
 import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
+import { Pagination } from '../../components/common/Pagination';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { formatDate } from '../../lib/utils';
@@ -38,6 +41,10 @@ export const AdminComplaintsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<string>(searchParams.get('priority') || 'all');
+  const [departmentFilter, setDepartmentFilter] = useState<string>(searchParams.get('department') || 'all');
+  const [wardFilter, setWardFilter] = useState<string>('all');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'priority' | 'deadline'>('newest');
 
@@ -130,11 +137,12 @@ export const AdminComplaintsPage: React.FC = () => {
 
   // Export CSV
   const handleExportCSV = () => {
-    const headers = ['Ticket Number,Title,Category,Status,Priority,Ward,Address,Citizen,Assigned Staff,Created Date'];
+    const headers = ['Ticket Number,Title,Category,Department,Status,Priority,Ward,Address,Citizen,Assigned Staff,Created Date'];
     const rows = filteredComplaints.map((c) => [
       c.ticket_number,
       `"${c.title.replace(/"/g, '""')}"`,
       `"${c.category}"`,
+      `"${c.assigned_department || 'Unassigned'}"`,
       c.status,
       c.priority,
       `"${c.location.ward || ''}"`,
@@ -154,6 +162,11 @@ export const AdminComplaintsPage: React.FC = () => {
     document.body.removeChild(link);
   };
 
+  // Extract available wards for filter
+  const availableWards = Array.from(
+    new Set(complaints.map((c) => c.location.ward).filter(Boolean))
+  ) as string[];
+
   // Filter pipeline
   const filteredComplaints = complaints.filter((c) => {
     const isOverdue = IssueService.isComplaintOverdue(c);
@@ -168,6 +181,32 @@ export const AdminComplaintsPage: React.FC = () => {
 
     const matchesCategory = categoryFilter === 'all' || c.category === categoryFilter;
     const matchesPriority = priorityFilter === 'all' || c.priority === priorityFilter;
+    
+    const matchesDepartment =
+      departmentFilter === 'all'
+        ? true
+        : departmentFilter === 'Unassigned'
+        ? !c.assigned_department
+        : c.assigned_department === departmentFilter;
+
+    const matchesWard =
+      wardFilter === 'all'
+        ? true
+        : c.location.ward === wardFilter;
+
+    const matchesDate = (() => {
+      if (!startDate && !endDate) return true;
+      const cDate = new Date(c.created_at).getTime();
+      if (startDate) {
+        const sTime = new Date(startDate).getTime();
+        if (cDate < sTime) return false;
+      }
+      if (endDate) {
+        const eTime = new Date(endDate).getTime() + 24 * 3600 * 1000;
+        if (cDate > eTime) return false;
+      }
+      return true;
+    })();
 
     const q = search.toLowerCase().trim();
     const matchesSearch =
@@ -176,10 +215,11 @@ export const AdminComplaintsPage: React.FC = () => {
       c.ticket_number.toLowerCase().includes(q) ||
       c.location.address.toLowerCase().includes(q) ||
       (c.location.ward && c.location.ward.toLowerCase().includes(q)) ||
+      (c.assigned_department && c.assigned_department.toLowerCase().includes(q)) ||
       c.citizen_name.toLowerCase().includes(q) ||
       (c.assigned_staff_name && c.assigned_staff_name.toLowerCase().includes(q));
 
-    return matchesStatus && matchesCategory && matchesPriority && matchesSearch;
+    return matchesStatus && matchesCategory && matchesPriority && matchesDepartment && matchesWard && matchesDate && matchesSearch;
   });
 
   // Sorting
@@ -268,70 +308,168 @@ export const AdminComplaintsPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Search and Secondary Filter Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Search Input */}
-        <div className="relative">
-          <input
-            type="text"
-            value={search}
+      {/* Filter and Search Controls Grid */}
+      <div className="space-y-3">
+        {/* Row 1: Search, Category, Department, Ward */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Search Input */}
+          <div className="relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search ticket, title, citizen, staff..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+            />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+          </div>
+
+          {/* Category Filter */}
+          <select
+            value={categoryFilter}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setCategoryFilter(e.target.value);
               setCurrentPage(1);
             }}
-            placeholder="Search ticket, title, citizen, staff..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
-          />
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+          >
+            <option value="all">All Categories</option>
+            {COMPLAINT_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          {/* Department Filter */}
+          <select
+            value={departmentFilter}
+            onChange={(e) => {
+              setDepartmentFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+          >
+            <option value="all">All Departments</option>
+            <option value="Unassigned">Unassigned (Pending Routing)</option>
+            {MUNICIPAL_DEPARTMENTS.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
+
+          {/* Ward Filter */}
+          <select
+            value={wardFilter}
+            onChange={(e) => {
+              setWardFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+          >
+            <option value="all">All Wards / Zones</option>
+            {availableWards.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Category Filter */}
-        <select
-          value={categoryFilter}
-          onChange={(e) => {
-            setCategoryFilter(e.target.value);
-            setCurrentPage(1);
-          }}
-          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
-        >
-          <option value="all">All Categories</option>
-          {COMPLAINT_CATEGORIES.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat}
-            </option>
-          ))}
-        </select>
+        {/* Row 2: Date From, Date To, Priority, Sort Order & Reset */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
+          {/* Start Date */}
+          <div className="relative">
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setCurrentPage(1);
+              }}
+              title="Filter from submission date"
+              className="w-full pl-8 pr-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+            />
+            <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3 pointer-events-none" />
+          </div>
 
-        {/* Priority Filter */}
-        <select
-          value={priorityFilter}
-          onChange={(e) => {
-            setPriorityFilter(e.target.value);
-            setCurrentPage(1);
-          }}
-          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
-        >
-          <option value="all">All Priorities</option>
-          {COMPLAINT_PRIORITIES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+          {/* End Date */}
+          <div className="relative">
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setCurrentPage(1);
+              }}
+              title="Filter to submission date"
+              className="w-full pl-8 pr-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+            />
+            <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3 pointer-events-none" />
+          </div>
 
-        {/* Sort Dropdown */}
-        <div className="flex items-center gap-2">
-          <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          {/* Priority Filter */}
           <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+            value={priorityFilter}
+            onChange={(e) => {
+              setPriorityFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
           >
-            <option value="newest">Sort: Newest First</option>
-            <option value="oldest">Sort: Oldest First</option>
-            <option value="priority">Sort: Severity / Priority</option>
-            <option value="deadline">Sort: Nearest SLA Deadline</option>
+            <option value="all">All Priorities</option>
+            {COMPLAINT_PRIORITIES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
           </select>
+
+          {/* Sort Dropdown */}
+          <div className="flex items-center gap-2">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+            >
+              <option value="newest">Sort: Newest First</option>
+              <option value="oldest">Sort: Oldest First</option>
+              <option value="priority">Sort: Severity / Priority</option>
+              <option value="deadline">Sort: Nearest SLA Deadline</option>
+            </select>
+          </div>
+
+          {/* Reset Filters / Match Count */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+              Showing <strong>{filteredComplaints.length}</strong> of {complaints.length}
+            </span>
+            {(search || statusFilter !== 'all' || categoryFilter !== 'all' || priorityFilter !== 'all' || departmentFilter !== 'all' || wardFilter !== 'all' || startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setStatusFilter('all');
+                  setCategoryFilter('all');
+                  setPriorityFilter('all');
+                  setDepartmentFilter('all');
+                  setWardFilter('all');
+                  setStartDate('');
+                  setEndDate('');
+                  setCurrentPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors flex items-center gap-1 shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -469,36 +607,14 @@ export const AdminComplaintsPage: React.FC = () => {
         </div>
 
         {/* Pagination Footer */}
-        <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>
-            Showing {paginatedComplaints.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0} to{' '}
-            {Math.min(currentPage * itemsPerPage, sortedComplaints.length)} of {sortedComplaints.length} records
-          </span>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              leftIcon={<ChevronLeft className="w-3.5 h-3.5" />}
-            >
-              Previous
-            </Button>
-            <span className="px-2 font-bold text-navy-900">
-              Page {currentPage} of {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              rightIcon={<ChevronRight className="w-3.5 h-3.5" />}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={sortedComplaints.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+          itemName="complaints"
+        />
       </Card>
 
       {/* Rejection Modal Dialog with Required Reason */}

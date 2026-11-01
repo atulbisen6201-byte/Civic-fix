@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { NavLink } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   PlusCircle, 
@@ -17,54 +17,157 @@ import {
   Compass, 
   MapPin,
   Settings,
-  ShieldCheck,
   HardHat,
-  UserCheck
+  UserCheck,
+  Building2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserRole } from '../../types';
 import { Logo } from '../common/Logo';
+import { IssueService } from '../../services/issues.service';
 
 interface SidebarProps {
   role: UserRole;
   onCloseMobile?: () => void;
 }
 
+interface NavItem {
+  label: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+  highlight?: boolean;
+  badge?: number | string;
+}
+
+interface NavGroup {
+  groupTitle: string;
+  items: NavItem[];
+}
+
 export const Sidebar: React.FC<SidebarProps> = ({ role, onCloseMobile }) => {
   const { user, logout } = useAuth();
+  const [unreadNotifs, setUnreadNotifs] = useState<number>(0);
 
-  const getNavItems = () => {
+  useEffect(() => {
+    let isMounted = true;
+    const fetchUnread = async () => {
+      try {
+        const notifs = await IssueService.getNotifications(user?.id);
+        if (isMounted) {
+          setUnreadNotifs(notifs.filter((n) => !n.read).length);
+        }
+      } catch (err) {
+        console.warn('Failed to load notifications in sidebar:', err);
+      }
+    };
+
+    fetchUnread();
+    const handleUpdate = () => fetchUnread();
+    window.addEventListener('civicfix:notifications-updated', handleUpdate);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('civicfix:notifications-updated', handleUpdate);
+    };
+  }, [user?.id]);
+
+  const getNavGroups = (): NavGroup[] => {
     switch (role) {
       case 'admin':
         return [
-          { label: 'Admin Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-          { label: 'All Complaints', path: '/admin/complaints', icon: ClipboardList },
-          { label: 'Staff Assignments', path: '/admin/assignments', icon: Users },
-          { label: 'Manage Citizens & Staff', path: '/admin/users', icon: UserCheck },
-          { label: 'Categories & Priorities', path: '/admin/categories', icon: FolderTree },
-          { label: 'Analytics & Reports', path: '/admin/analytics', icon: BarChart3 },
-          { label: 'Audit Logs & History', path: '/admin/audit-logs', icon: History },
-          { label: 'System Settings', path: '/admin/settings', icon: Settings },
+          {
+            groupTitle: 'Command & Analytics',
+            items: [
+              { label: 'Admin Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+              { label: 'Analytics & Reports', path: '/admin/analytics', icon: BarChart3 },
+            ],
+          },
+          {
+            groupTitle: 'Grievance Operations',
+            items: [
+              { label: 'All Complaints', path: '/admin/complaints', icon: ClipboardList },
+              { label: 'Staff Assignments', path: '/admin/assignments', icon: Users },
+            ],
+          },
+          {
+            groupTitle: 'Municipal Directory',
+            items: [
+              { label: 'Departments', path: '/admin/departments', icon: Building2 },
+              { label: 'Citizens & Staff', path: '/admin/users', icon: UserCheck },
+              { label: 'Categories & Priorities', path: '/admin/categories', icon: FolderTree },
+            ],
+          },
+          {
+            groupTitle: 'Governance & System',
+            items: [
+              { label: 'Audit Logs & Trail', path: '/admin/audit-logs', icon: History },
+              { label: 'System Settings', path: '/admin/settings', icon: Settings },
+            ],
+          },
         ];
+
       case 'staff':
         return [
-          { label: 'Staff Dashboard', path: '/staff/dashboard', icon: LayoutDashboard },
-          { label: 'Assigned Complaints', path: '/staff/assigned-issues', icon: CheckCircle2 },
-          { label: 'Staff Profile', path: '/staff/profile', icon: HardHat },
+          {
+            groupTitle: 'Field Workspace',
+            items: [
+              { label: 'Field Dashboard', path: '/staff/dashboard', icon: LayoutDashboard },
+              { label: 'Assigned Issues', path: '/staff/assigned-issues', icon: CheckCircle2 },
+            ],
+          },
+          {
+            groupTitle: 'Communications',
+            items: [
+              { 
+                label: 'Workforce Alerts', 
+                path: '/staff/notifications', 
+                icon: Bell, 
+                badge: unreadNotifs > 0 ? (unreadNotifs > 9 ? '9+' : unreadNotifs) : undefined 
+              },
+            ],
+          },
+          {
+            groupTitle: 'Account & Identity',
+            items: [
+              { label: 'Staff Profile & Duty', path: '/staff/profile', icon: HardHat },
+            ],
+          },
         ];
+
       case 'citizen':
       default:
         return [
-          { label: 'Citizen Dashboard', path: '/citizen/dashboard', icon: LayoutDashboard },
-          { label: 'Report New Issue', path: '/citizen/report', icon: PlusCircle, highlight: true },
-          { label: 'My Complaints', path: '/citizen/complaints', icon: FileText },
-          { label: 'Notifications', path: '/citizen/notifications', icon: Bell },
-          { label: 'My Profile', path: '/citizen/profile', icon: UserIcon },
+          {
+            groupTitle: 'Citizen Services',
+            items: [
+              { label: 'Citizen Dashboard', path: '/citizen/dashboard', icon: LayoutDashboard },
+              { label: 'Report New Issue', path: '/citizen/report', icon: PlusCircle, highlight: true },
+              { label: 'My Complaints', path: '/citizen/complaints', icon: FileText },
+            ],
+          },
+          {
+            groupTitle: 'Updates & Account',
+            items: [
+              { 
+                label: 'Notifications', 
+                path: '/citizen/notifications', 
+                icon: Bell, 
+                badge: unreadNotifs > 0 ? (unreadNotifs > 9 ? '9+' : unreadNotifs) : undefined 
+              },
+              { label: 'My Profile', path: '/citizen/profile', icon: UserIcon },
+            ],
+          },
+          {
+            groupTitle: 'Public Views',
+            items: [
+              { label: 'Public Feed', path: '/explore', icon: Compass },
+              { label: 'City Incidents Map', path: '/map', icon: MapPin },
+            ],
+          },
         ];
     }
   };
 
-  const navItems = getNavItems();
+  const navGroups = getNavGroups();
 
   const getRoleBadgeStyle = () => {
     switch (role) {
@@ -99,72 +202,86 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, onCloseMobile }) => {
         )}
       </div>
 
-      {/* Navigation Links */}
-      <div className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Navigation
-        </div>
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={onCloseMobile}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  isActive
-                    ? 'bg-forest-800 text-white shadow-subtle'
-                    : item.highlight
-                    ? 'bg-forest-50 text-forest-800 hover:bg-forest-100'
-                    : 'text-navy-700 hover:bg-slate-100 hover:text-navy-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-forest-300' : 'text-slate-500'
-                    }`}
-                  />
-                  <span>{item.label}</span>
-                </>
-              )}
-            </NavLink>
-          );
-        })}
-
-        {/* Public Explorer Links shortcut */}
-        <div className="pt-4 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Public Views
-        </div>
-        <Link
-          to="/explore"
-          onClick={onCloseMobile}
-          className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-navy-900"
-        >
-          <Compass className="w-4 h-4 text-slate-400" />
-          <span>Public Feed</span>
-        </Link>
-        <Link
-          to="/map"
-          onClick={onCloseMobile}
-          className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-navy-900"
-        >
-          <MapPin className="w-4 h-4 text-slate-400" />
-          <span>City Incidents Map</span>
-        </Link>
+      {/* Grouped Navigation Links */}
+      <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+        {navGroups.map((group) => (
+          <div key={group.groupTitle} className="space-y-1">
+            <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {group.groupTitle}
+            </div>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={onCloseMobile}
+                  className={({ isActive }) =>
+                    `group relative flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                      isActive
+                        ? 'bg-forest-800 text-white shadow-subtle'
+                        : item.highlight
+                        ? 'bg-forest-50 text-forest-800 hover:bg-forest-100 border border-forest-200/60'
+                        : 'text-navy-700 hover:bg-slate-100 hover:text-navy-900'
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {/* Active Route Left Indicator Line */}
+                        {isActive && (
+                          <span className="absolute left-1 top-2.5 bottom-2.5 w-1 bg-forest-300 rounded-full" />
+                        )}
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-colors ${
+                            isActive ? 'text-forest-200' : 'text-slate-500 group-hover:text-navy-900'
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      {item.badge !== undefined && (
+                        <span
+                          className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full leading-tight shrink-0 ${
+                            isActive
+                              ? 'bg-forest-700 text-white'
+                              : 'bg-forest-600 text-white shadow-subtle'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
       </div>
 
-      {/* Authenticated User Card & Logout (Mode Switcher Removed) */}
+      {/* Authenticated User Card & Logout */}
       <div className="p-3 border-t border-slate-100 flex items-center justify-between bg-slate-50/60">
         <div className="flex items-center gap-2.5 overflow-hidden">
-          <img
-            src={user?.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}
-            alt={user?.name || 'User'}
-            className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
-          />
+          <div className="relative shrink-0">
+            <img
+              src={user?.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}
+              alt={user?.name || 'User'}
+              className="w-8 h-8 rounded-full object-cover border border-slate-200"
+            />
+            {role === 'staff' && (
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white ${
+                  user?.duty_status === 'available'
+                    ? 'bg-emerald-500'
+                    : user?.duty_status === 'off_duty'
+                    ? 'bg-slate-400'
+                    : 'bg-blue-500'
+                }`}
+                title={`Duty Status: ${user?.duty_status || 'on_duty'}`}
+              />
+            )}
+          </div>
           <div className="truncate">
             <p className="text-xs font-bold text-navy-900 truncate">{user?.name || 'Authorized User'}</p>
             <div className="flex items-center gap-1.5">

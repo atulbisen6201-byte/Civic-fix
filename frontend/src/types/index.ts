@@ -23,6 +23,8 @@ export type ComplaintStatus =
 
 export type ComplaintPriority = 'low' | 'medium' | 'high' | 'urgent';
 
+export type DutyStatus = 'available' | 'on_duty' | 'off_duty';
+
 export interface User {
   id: string;
   email: string;
@@ -31,6 +33,7 @@ export interface User {
   avatar_url?: string;
   phone?: string;
   department?: string; // For staff / admin
+  duty_status?: DutyStatus;
   status?: 'active' | 'suspended';
   created_at: string;
 }
@@ -53,6 +56,7 @@ export interface TimelineEvent {
   role: UserRole;
   timestamp: string;
   attachment_url?: string;
+  is_internal?: boolean;
 }
 
 export interface ComplaintComment {
@@ -119,9 +123,22 @@ export interface CategoryConfig {
   name: ComplaintCategory;
   department: string;
   slaHours: number;
+  responseSlaHours?: number;
   description: string;
   escalationPriority: ComplaintPriority;
   isActive: boolean;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  code: string;
+  head_of_department: string;
+  contact_email: string;
+  contact_phone: string;
+  description: string;
+  categories: ComplaintCategory[];
+  active_staff_count?: number;
 }
 
 export interface StaffMember {
@@ -146,7 +163,7 @@ export interface NotificationItem {
   ticket_number?: string;
   read: boolean;
   created_at: string;
-  type: 'status_change' | 'assignment' | 'comment' | 'reopened' | 'system';
+  type: 'status_change' | 'assignment' | 'comment' | 'reopened' | 'system' | 'sla_warning' | 'instruction';
 }
 
 export interface CategoryStat {

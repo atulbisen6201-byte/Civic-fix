@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { 
   Users, 
   Building2, 
@@ -12,19 +13,30 @@ import {
   Briefcase,
   AlertCircle,
   HardHat,
-  Send
+  Send,
+  History,
+  Calendar,
+  RotateCcw,
+  ArrowRight,
+  ShieldAlert,
+  Tag,
+  ExternalLink
 } from 'lucide-react';
 import { IssueService } from '../../services/issues.service';
-import { StaffMember, Complaint } from '../../types';
+import { StaffMember, Complaint, AuditLog } from '../../types';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
+import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
+import { formatDate } from '../../lib/utils';
 import { MUNICIPAL_DEPARTMENTS } from '../../lib/constants';
 
 export const AdminAssignmentsPage: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'roster' | 'reassign' | 'history'>('roster');
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
-  const [unassignedComplaints, setUnassignedComplaints] = useState<Complaint[]>([]);
+  const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filters
@@ -40,24 +52,28 @@ export const AdminAssignmentsPage: React.FC = () => {
   const [newRole, setNewRole] = useState('Field Officer');
   const [isAdding, setIsAdding] = useState(false);
 
-  // Assign task modal state
-  const [assignModalOpen, setAssignModalOpen] = useState(false);
-  const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
-  const [selectedComplaintId, setSelectedComplaintId] = useState('');
+  // Dispatch / Reassign modal state
+  const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
+  const [targetComplaint, setTargetComplaint] = useState<Complaint | null>(null);
+  const [selectedDept, setSelectedDept] = useState(MUNICIPAL_DEPARTMENTS[0]);
+  const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [deadlinePreset, setDeadlinePreset] = useState<number>(24);
+  const [customDeadline, setCustomDeadline] = useState('');
+  const [dispatchNote, setDispatchNote] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [staff, complaints] = await Promise.all([
+      const [staff, allComplaints, logs] = await Promise.all([
         IssueService.getStaffMembers(),
         IssueService.getComplaints(),
+        IssueService.getAuditLogs(),
       ]);
       setStaffList(staff);
-      setUnassignedComplaints(
-        complaints.filter((c) => !c.assigned_staff_name && c.status !== 'resolved' && c.status !== 'rejected')
-      );
+      setComplaints(allComplaints);
+      setAuditLogs(logs);
     } catch (err) {
       console.error(err);
     } finally {
@@ -68,6 +84,23 @@ export const AdminAssignmentsPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const unassignedComplaints = complaints.filter(
+    (c) => !c.assigned_staff_name && c.status !== 'resolved' && c.status !== 'rejected'
+  );
+
+  const assignedActiveComplaints = complaints.filter(
+    (c) => c.assigned_staff_name && c.status !== 'resolved' && c.status !== 'rejected'
+  );
+
+  // Filter audit logs for assignment & dispatch history
+  const assignmentHistory = auditLogs.filter(
+    (l) =>
+      l.action.toLowerCase().includes('assign') ||
+      l.action.toLowerCase().includes('reassign') ||
+      l.action.toLowerCase().includes('dispatch') ||
+      l.action.toLowerCase().includes('triage')
+  );
 
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,32 +132,74 @@ export const AdminAssignmentsPage: React.FC = () => {
     }
   };
 
-  const handleOpenAssign = (staff: StaffMember) => {
-    setSelectedStaff(staff);
-    setSelectedComplaintId(unassignedComplaints[0]?.id || '');
-    setAssignModalOpen(true);
+  const handleOpenAssignModal = (complaint?: Complaint, staff?: StaffMember) => {
+    const comp = complaint || unassignedComplaints[0] || complaints[0];
+    setTargetComplaint(comp || null);
+
+    if (staff) {
+      setSelectedDept(staff.department);
+      setSelectedStaffId(staff.id);
+    } else if (comp?.assigned_department) {
+      setSelectedDept(comp.assigned_department);
+      const matchStaff = staffList.find((s) => s.department === comp.assigned_department);
+      setSelectedStaffId(matchStaff?.id || staffList[0]?.id || '');
+    } else {
+      setSelectedDept(MUNICIPAL_DEPARTMENTS[0]);
+      const matchStaff = staffList.find((s) => s.department === MUNICIPAL_DEPARTMENTS[0]);
+      setSelectedStaffId(matchStaff?.id || staffList[0]?.id || '');
+    }
+
+    setDeadlinePreset(24);
+    const d = new Date(Date.now() + 24 * 3600 * 1000);
+    setCustomDeadline(d.toISOString().slice(0, 16));
+    setDispatchNote('');
+    setDispatchModalOpen(true);
   };
 
-  const handleConfirmAssign = async (e: React.FormEvent) => {
+  const handleApplyPreset = (hours: number) => {
+    setDeadlinePreset(hours);
+    const d = new Date(Date.now() + hours * 3600 * 1000);
+    setCustomDeadline(d.toISOString().slice(0, 16));
+  };
+
+  const handleConfirmDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStaff || !selectedComplaintId) return;
+    if (!targetComplaint || !selectedStaffId) return;
     setIsAssigning(true);
+
+    const chosenStaff = staffList.find((s) => s.id === selectedStaffId);
+    if (!chosenStaff) {
+      setIsAssigning(false);
+      return;
+    }
+
     try {
+      const isReassignment = !!targetComplaint.assigned_staff_name;
+      const targetIso = customDeadline ? new Date(customDeadline).toISOString() : undefined;
+
       await IssueService.assignStaff(
-        selectedComplaintId,
-        selectedStaff.id,
-        selectedStaff.name,
-        selectedStaff.department,
-        24,
-        `Directly dispatched to ${selectedStaff.name} via Workforce Portal`,
+        targetComplaint.id,
+        chosenStaff.id,
+        chosenStaff.name,
+        selectedDept,
+        deadlinePreset,
+        dispatchNote || (isReassignment ? `Reassigned to ${chosenStaff.name}` : `Dispatched to ${chosenStaff.name}`),
         'Elena Rostova'
       );
 
-      // Refresh list
+      // If custom deadline was set, ensure it's saved
+      if (targetIso) {
+        await IssueService.updateDeadline(targetComplaint.id, targetIso, 'Elena Rostova');
+      }
+
       await loadData();
-      setAssignModalOpen(false);
-      setSuccessBanner(`Task successfully assigned to ${selectedStaff.name}!`);
-      setTimeout(() => setSuccessBanner(null), 3000);
+      setDispatchModalOpen(false);
+      setSuccessBanner(
+        isReassignment
+          ? `Grievance #${targetComplaint.ticket_number} successfully reassigned to ${chosenStaff.name}!`
+          : `Grievance #${targetComplaint.ticket_number} dispatched to ${chosenStaff.name}!`
+      );
+      setTimeout(() => setSuccessBanner(null), 3500);
     } catch (err) {
       console.error(err);
     } finally {
@@ -144,8 +219,10 @@ export const AdminAssignmentsPage: React.FC = () => {
     return matchesDept && matchesSearch;
   });
 
+  const staffInSelectedDept = staffList.filter((s) => s.department === selectedDept);
+
   if (isLoading) {
-    return <LoadingSpinner fullPage message="Loading municipal workforce rosters and live workload capacity..." />;
+    return <LoadingSpinner fullPage message="Loading municipal workforce rosters, assignment queues, and dispatch logs..." />;
   }
 
   return (
@@ -153,21 +230,34 @@ export const AdminAssignmentsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">
-            Workforce & Field Assignments
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">
+              Workforce & Grievance Dispatch
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-forest-100 text-forest-800 border border-forest-200">
+              Operational Triage
+            </span>
+          </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Dispatch, monitor live workload distribution, and assess field engineering teams across municipal zones.
+            Assign complaints to departments, allocate field officers, manage reassignments, set SLA deadlines, and audit dispatch trails.
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleOpenAssignModal()}
+            leftIcon={<Send className="w-3.5 h-3.5" />}
+          >
+            Dispatch Grievance
+          </Button>
           <Button
             variant="primary"
             size="sm"
             onClick={() => setAddModalOpen(true)}
             leftIcon={<UserPlus className="w-4 h-4" />}
           >
-            Register Field Staff
+            Register Officer
           </Button>
         </div>
       </div>
@@ -189,196 +279,502 @@ export const AdminAssignmentsPage: React.FC = () => {
         <Card className="p-4 border-slate-200 bg-white">
           <p className="text-xs font-bold uppercase tracking-wider text-blue-600">Active Work Orders</p>
           <h3 className="text-2xl font-extrabold text-navy-900 mt-1.5">
-            {staffList.reduce((acc, s) => acc + s.activeTicketsCount, 0)}
+            {assignedActiveComplaints.length}
           </h3>
           <p className="text-[11px] text-slate-500 mt-0.5">Under field execution</p>
         </Card>
         <Card className="p-4 border-slate-200 bg-white">
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-600">Total Completed Fixes</p>
-          <h3 className="text-2xl font-extrabold text-navy-900 mt-1.5">
-            {staffList.reduce((acc, s) => acc + s.resolvedTicketsCount, 0)}
-          </h3>
-          <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">Verified resolutions</p>
-        </Card>
-        <Card className="p-4 border-slate-200 bg-white">
           <p className="text-xs font-bold uppercase tracking-wider text-amber-600">Unassigned Backlog</p>
           <h3 className="text-2xl font-extrabold text-navy-900 mt-1.5">{unassignedComplaints.length}</h3>
-          <p className="text-[11px] text-amber-700 font-semibold mt-0.5">Awaiting dispatch</p>
+          <p className="text-[11px] text-amber-700 font-semibold mt-0.5">Awaiting first dispatch</p>
+        </Card>
+        <Card className="p-4 border-slate-200 bg-white">
+          <p className="text-xs font-bold uppercase tracking-wider text-purple-600">Total Dispatch Audits</p>
+          <h3 className="text-2xl font-extrabold text-navy-900 mt-1.5">{assignmentHistory.length}</h3>
+          <p className="text-[11px] text-purple-700 font-semibold mt-0.5">Assignment history events</p>
         </Card>
       </div>
 
-      {/* Filter and Search */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-72">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search officer by name, role, dept..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
-          />
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
-        </div>
-
-        <select
-          value={departmentFilter}
-          onChange={(e) => setDepartmentFilter(e.target.value)}
-          className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+      {/* Navigation Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 text-xs">
+        <button
+          onClick={() => setActiveTab('roster')}
+          className={`pb-3 px-3 font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            activeTab === 'roster'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
         >
-          <option value="all">All Departments ({staffList.length})</option>
-          {MUNICIPAL_DEPARTMENTS.map((dept) => (
-            <option key={dept} value={dept}>
-              {dept}
-            </option>
-          ))}
-        </select>
+          <Users className="w-4 h-4" />
+          <span>Staff Directory & Workloads ({staffList.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('reassign')}
+          className={`pb-3 px-3 font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            activeTab === 'reassign'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>Reassign Active Complaints ({assignedActiveComplaints.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('history')}
+          className={`pb-3 px-3 font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            activeTab === 'history'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <History className="w-4 h-4" />
+          <span>Assignment History ({assignmentHistory.length})</span>
+        </button>
       </div>
 
-      {/* Staff Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredStaff.map((staff) => {
-          // Workload capacity calculation: 0-2 low (green), 3-4 optimal (amber), 5+ high load (rose)
-          const isHighLoad = staff.activeTicketsCount >= 5;
-          const isModerateLoad = staff.activeTicketsCount >= 3 && staff.activeTicketsCount < 5;
+      {/* TAB 1: Staff Directory & Workload Dispatch */}
+      {activeTab === 'roster' && (
+        <div className="space-y-4">
+          {/* Filter and Search */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="relative w-full sm:w-72">
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search officer by name, role, dept..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+              />
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+            </div>
 
-          return (
-            <Card key={staff.id} hoverEffect className="p-6 border-slate-200 bg-white flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <img
-                      src={staff.avatar_url}
-                      alt={staff.name}
-                      className="w-12 h-12 rounded-2xl object-cover border border-slate-200"
-                    />
-                    <div>
-                      <h3 className="font-bold text-base text-navy-900">{staff.name}</h3>
-                      <p className="text-xs text-forest-800 font-semibold">{staff.role}</p>
-                      <p className="text-[11px] text-slate-500">{staff.department}</p>
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
+            >
+              <option value="all">All Departments ({staffList.length})</option>
+              {MUNICIPAL_DEPARTMENTS.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Staff Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredStaff.map((staff) => {
+              const activeCount = complaints.filter(
+                (c) => c.assigned_staff_id === staff.id && c.status !== 'resolved' && c.status !== 'rejected'
+              ).length;
+              const isHighLoad = activeCount >= 4;
+              const isAvailable = staff.status === 'Available';
+
+              return (
+                <Card key={staff.id} hoverEffect className="p-6 border-slate-200 bg-white flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-3.5">
+                        <img
+                          src={staff.avatar_url}
+                          alt={staff.name}
+                          className="w-12 h-12 rounded-2xl object-cover border border-slate-200"
+                        />
+                        <div>
+                          <h3 className="font-bold text-base text-navy-900">{staff.name}</h3>
+                          <p className="text-xs text-forest-800 font-semibold">{staff.role}</p>
+                          <p className="text-[11px] text-slate-500">{staff.department}</p>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                          isAvailable
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-blue-50 text-blue-800 border-blue-200'
+                        }`}
+                      >
+                        {staff.status}
+                      </span>
+                    </div>
+
+                    {/* Workload Gauge */}
+                    <div className="my-4 p-3 rounded-2xl bg-surface-soft border border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-navy-900 flex items-center gap-1.5">
+                          <Briefcase className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Assigned Workload</span>
+                        </span>
+                        <span
+                          className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                            isHighLoad
+                              ? 'bg-rose-100 text-rose-800'
+                              : activeCount >= 2
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {activeCount} Active Issues
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isHighLoad ? 'bg-rose-500' : activeCount >= 2 ? 'bg-amber-500' : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${Math.min(activeCount * 25, 100)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                        <span>Capacity: 4 max</span>
+                        <span>{staff.resolvedTicketsCount || 20}+ resolved total</span>
+                      </div>
+                    </div>
+
+                    {/* Contact Channels */}
+                    <div className="space-y-1.5 text-xs text-slate-600 mb-4">
+                      <p className="flex items-center gap-2">
+                        <Mail className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{staff.email}</span>
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <Phone className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{staff.phone}</span>
+                      </p>
                     </div>
                   </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                      staff.status === 'Available'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : 'bg-blue-50 text-blue-800 border-blue-200'
-                    }`}
-                  >
-                    {staff.status}
-                  </span>
-                </div>
 
-                {/* Workload Gauge */}
-                <div className="my-4 p-3 rounded-2xl bg-surface-soft border border-slate-100 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-navy-900 flex items-center gap-1.5">
-                      <Briefcase className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Assigned Workload Capacity</span>
+                  <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+                    <span className="text-[11px] text-slate-500">
+                      {isHighLoad ? 'High queue load' : 'Available for dispatch'}
                     </span>
-                    <span
-                      className={`font-bold px-2 py-0.5 rounded text-[10px] ${
-                        isHighLoad
-                          ? 'bg-rose-100 text-rose-800'
-                          : isModerateLoad
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-emerald-100 text-emerald-800'
-                      }`}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => handleOpenAssignModal(undefined, staff)}
+                      leftIcon={<Send className="w-3.5 h-3.5" />}
                     >
-                      {staff.activeTicketsCount} Active Tasks
-                    </span>
+                      Assign Grievance
+                    </Button>
                   </div>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-                  {/* Progress bar */}
-                  <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isHighLoad ? 'bg-rose-600' : isModerateLoad ? 'bg-amber-500' : 'bg-forest-600'
-                      }`}
-                      style={{ width: `${Math.min(100, (staff.activeTicketsCount / 6) * 100)}%` }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
-                    <span>Lifetime Resolved: <strong className="text-navy-900">{staff.resolvedTicketsCount}</strong></span>
-                    <span>{isHighLoad ? 'Heavy queue' : isModerateLoad ? 'Active load' : 'Capacity available'}</span>
-                  </div>
-                </div>
-
-                {/* Contact info */}
-                <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Phone className="w-3.5 h-3.5 text-slate-400" />
-                    {staff.phone}
-                  </span>
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Mail className="w-3.5 h-3.5 text-slate-400" />
-                    {staff.email}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action */}
-              <div className="pt-4 border-t border-slate-100 mt-4 flex items-center justify-between">
-                <span className="text-[11px] text-slate-400">ID: {staff.id}</span>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => handleOpenAssign(staff)}
-                  leftIcon={<Send className="w-3.5 h-3.5" />}
-                >
-                  Assign Grievance
-                </Button>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* Assign Task Modal */}
-      {assignModalOpen && selectedStaff && (
-        <Modal
-          isOpen={assignModalOpen}
-          onClose={() => setAssignModalOpen(false)}
-          title={`Assign Grievance to ${selectedStaff.name}`}
-          description={`Directly allocate an open complaint to ${selectedStaff.department}.`}
-          maxWidth="md"
-        >
-          <form onSubmit={handleConfirmAssign} className="space-y-4 text-xs">
+      {/* TAB 2: Reassign Active Complaints */}
+      {activeTab === 'reassign' && (
+        <Card className="border-slate-200 bg-white overflow-hidden shadow-card">
+          <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <label className="block font-bold text-navy-900 mb-1">
-                Select Open Complaint
-              </label>
-              {unassignedComplaints.length === 0 ? (
-                <p className="text-slate-500 italic p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  No unassigned complaints currently in the triage backlog.
-                </p>
+              <h3 className="font-bold text-sm text-navy-900">Active Field Assignments</h3>
+              <p className="text-xs text-slate-500">
+                Reassign complaints to different staff members or departments when workload or field conditions require transfer.
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 uppercase font-bold tracking-wider bg-slate-50/80">
+                  <th className="py-3 px-4">Ticket & Title</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">Current Department</th>
+                  <th className="py-3 px-4">Assigned Officer</th>
+                  <th className="py-3 px-4">Target SLA Deadline</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {assignedActiveComplaints.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
+                      No complaints currently assigned to active field officers.
+                    </td>
+                  </tr>
+                ) : (
+                  assignedActiveComplaints.map((c) => {
+                    const isOverdue = IssueService.isComplaintOverdue(c);
+
+                    return (
+                      <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3.5 px-4">
+                          <Link
+                            to={`/admin/complaints/${c.id}`}
+                            className="font-mono font-bold text-forest-800 hover:underline block"
+                          >
+                            {c.ticket_number}
+                          </Link>
+                          <p className="font-bold text-navy-900 line-clamp-1">{c.title}</p>
+                          <p className="text-[11px] text-slate-500">{c.location.address}</p>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <CategoryBadge category={c.category} />
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="font-medium text-navy-900">{c.assigned_department || '—'}</span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                            <HardHat className="w-3.5 h-3.5 text-forest-800" />
+                            {c.assigned_staff_name}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {c.target_resolution_date ? (
+                            <div className="space-y-0.5">
+                              <span
+                                className={`text-[11px] font-bold ${
+                                  isOverdue ? 'text-rose-700' : 'text-slate-700'
+                                }`}
+                              >
+                                {formatDate(c.target_resolution_date)}
+                              </span>
+                              {isOverdue && (
+                                <span className="block text-[10px] text-rose-600 font-semibold">
+                                  SLA Breached
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">No deadline set</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenAssignModal(c)}
+                            leftIcon={<RotateCcw className="w-3 h-3 text-forest-800" />}
+                          >
+                            Reassign
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* TAB 3: Assignment & Dispatch History */}
+      {activeTab === 'history' && (
+        <Card className="border-slate-200 bg-white overflow-hidden shadow-card">
+          <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-sm text-navy-900">Dispatch Audit History</h3>
+              <p className="text-xs text-slate-500">
+                Cryptographic audit trail tracking all municipal dispatches, personnel assignments, and deadline recalibrations.
+              </p>
+            </div>
+            <Link to="/admin/audit-logs">
+              <Button variant="ghost" size="sm" className="text-xs font-bold text-forest-800">
+                View Full Audit Log →
+              </Button>
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 uppercase font-bold tracking-wider bg-slate-50/80">
+                  <th className="py-3 px-4">Timestamp</th>
+                  <th className="py-3 px-4">Operation</th>
+                  <th className="py-3 px-4">Ticket</th>
+                  <th className="py-3 px-4">Dispatch Action & Details</th>
+                  <th className="py-3 px-4">Authorizing Admin</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {assignmentHistory.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                      No assignment history logged yet.
+                    </td>
+                  </tr>
+                ) : (
+                  assignmentHistory.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
+                        {formatDate(log.timestamp)}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-navy-900">
+                        {log.action}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {log.complaint_id ? (
+                          <Link
+                            to={`/admin/complaints/${log.complaint_id}`}
+                            className="font-mono font-bold text-forest-800 hover:underline flex items-center gap-1"
+                          >
+                            <span>{log.ticket_number || 'View Grievance'}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-700 leading-relaxed max-w-md">
+                        {log.details}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600">
+                        <span className="font-semibold text-navy-900">{log.actor_name}</span>
+                        <span className="block text-[10px] text-slate-400 capitalize">{log.actor_role}</span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Dispatch / Reassign Complaint Modal */}
+      {dispatchModalOpen && (
+        <Modal
+          isOpen={dispatchModalOpen}
+          onClose={() => setDispatchModalOpen(false)}
+          title={targetComplaint?.assigned_staff_name ? 'Reassign Field Personnel' : 'Dispatch Grievance to Workforce'}
+          description="Allocate the grievance to an appropriate department and field engineering officer with a mandated target deadline."
+          maxWidth="lg"
+        >
+          <form onSubmit={handleConfirmDispatch} className="space-y-4 text-xs">
+            {/* Target Complaint Selector */}
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Select Grievance</label>
+              <select
+                value={targetComplaint?.id || ''}
+                onChange={(e) => {
+                  const comp = complaints.find((c) => c.id === e.target.value);
+                  if (comp) {
+                    setTargetComplaint(comp);
+                    if (comp.assigned_department) setSelectedDept(comp.assigned_department);
+                  }
+                }}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+              >
+                {complaints
+                  .filter((c) => c.status !== 'resolved' && c.status !== 'rejected')
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      [{c.ticket_number}] {c.title.slice(0, 45)}... ({c.category})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            {/* Department Selection */}
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Target Municipal Department</label>
+              <select
+                value={selectedDept}
+                onChange={(e) => {
+                  setSelectedDept(e.target.value);
+                  const firstInDept = staffList.find((s) => s.department === e.target.value);
+                  setSelectedStaffId(firstInDept?.id || '');
+                }}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+              >
+                {MUNICIPAL_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Staff Officer Selection */}
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Assign to Individual Staff Officer</label>
+              {staffInSelectedDept.length === 0 ? (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                  No registered staff officers in this department. Register an officer or pick from all departments:
+                  <select
+                    value={selectedStaffId}
+                    onChange={(e) => setSelectedStaffId(e.target.value)}
+                    className="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                  >
+                    <option value="">-- Pick Any Available Officer --</option>
+                    {staffList.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.department}) - {s.role}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               ) : (
                 <select
-                  value={selectedComplaintId}
-                  onChange={(e) => setSelectedComplaintId(e.target.value)}
+                  value={selectedStaffId}
+                  onChange={(e) => setSelectedStaffId(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+                  required
                 >
-                  {unassignedComplaints.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      [{c.ticket_number}] {c.title.slice(0, 45)}... ({c.priority.toUpperCase()})
+                  <option value="">-- Choose Assigned Officer --</option>
+                  {staffInSelectedDept.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.role}) • Status: {s.status}
                     </option>
                   ))}
                 </select>
               )}
             </div>
 
-            <div className="p-3 rounded-xl bg-forest-50/70 border border-forest-100 space-y-1">
-              <p className="font-bold text-forest-900">Assigned Field Officer</p>
-              <p className="text-forest-800">
-                {selectedStaff.name} • {selectedStaff.role} ({selectedStaff.department})
-              </p>
-              <p className="text-[11px] text-forest-700">
-                Standard 24h SLA deadline will be applied automatically.
-              </p>
+            {/* Target Completion Deadline */}
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Target Completion Deadline</label>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {[
+                  { hours: 12, label: '12h (Emergency)' },
+                  { hours: 24, label: '24h (Standard)' },
+                  { hours: 48, label: '48h (Extended)' },
+                  { hours: 72, label: '72h (Major Works)' },
+                ].map((item) => (
+                  <button
+                    key={item.hours}
+                    type="button"
+                    onClick={() => handleApplyPreset(item.hours)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      deadlinePreset === item.hours
+                        ? 'bg-forest-800 text-white border-forest-800 shadow-subtle'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="datetime-local"
+                value={customDeadline}
+                onChange={(e) => {
+                  setCustomDeadline(e.target.value);
+                  setDeadlinePreset(0);
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-forest-600"
+              />
+            </div>
+
+            {/* Operational Dispatch Instruction */}
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Operational Dispatch Instructions (Optional)</label>
+              <textarea
+                rows={2}
+                value={dispatchNote}
+                onChange={(e) => setDispatchNote(e.target.value)}
+                placeholder="e.g. Expedite asphalt patch; coordinate with local traffic police for lane closure..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <Button variant="outline" size="sm" type="button" onClick={() => setAssignModalOpen(false)}>
+              <Button variant="outline" size="sm" type="button" onClick={() => setDispatchModalOpen(false)}>
                 Cancel
               </Button>
               <Button
@@ -386,9 +782,9 @@ export const AdminAssignmentsPage: React.FC = () => {
                 size="sm"
                 type="submit"
                 isLoading={isAssigning}
-                disabled={unassignedComplaints.length === 0}
+                disabled={!selectedStaffId || !targetComplaint}
               >
-                Confirm Assignment
+                {targetComplaint?.assigned_staff_name ? 'Confirm Reassignment' : 'Confirm Dispatch'}
               </Button>
             </div>
           </form>

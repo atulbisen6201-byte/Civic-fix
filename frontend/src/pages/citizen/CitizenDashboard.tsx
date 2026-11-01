@@ -20,7 +20,7 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
 import { useAuth } from '../../context/AuthContext';
 import { IssueService } from '../../services/issues.service';
-import { Complaint, ComplaintCategory } from '../../types';
+import { Complaint, ComplaintCategory, NotificationItem } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/common/Card';
 import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
@@ -32,6 +32,7 @@ export const CitizenDashboard: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -41,11 +42,16 @@ export const CitizenDashboard: React.FC = () => {
             (c) =>
               c.citizen_id === user.id ||
               (c.citizen_email && c.citizen_email.toLowerCase() === user.email.toLowerCase()) ||
-              (c.citizen_name && c.citizen_name.toLowerCase() === user.name.toLowerCase())
+              (c.citizen_name && c.citizen_name.toLowerCase() === user.name.toLowerCase()) ||
+              (user.id.includes('citizen') && (c.citizen_id.includes('citizen') || c.citizen_id === 'citizen-01'))
           )
         : [];
       setComplaints(userComplaints);
       setIsLoading(false);
+    });
+
+    IssueService.getNotifications(user?.id).then((items) => {
+      setNotifications(items.slice(0, 4));
     });
   }, [user]);
 
@@ -73,33 +79,16 @@ export const CitizenDashboard: React.FC = () => {
     color: categoryColors[idx % categoryColors.length],
   }));
 
-  // Recent simulated citizen notifications
-  const recentNotifications = [
-    {
-      id: 'notif-1',
-      title: 'Field Engineer Dispatched',
-      message: 'PWD Officer Vikram Patel was assigned to inspect ticket CF-2025-101.',
-      time: '1 hour ago',
-      unread: true,
-      ticketId: 'comp-101',
-    },
-    {
-      id: 'notif-2',
-      title: 'Work Completed & Evidence Uploaded',
-      message: 'Clean water pipeline repair has been marked Resolved on Crossroad 4.',
-      time: 'Yesterday',
-      unread: false,
-      ticketId: 'comp-103',
-    },
-    {
-      id: 'notif-3',
-      title: 'Triage Stage Passed',
-      message: 'Your report on non-operational streetlights is under active review.',
-      time: '2 days ago',
-      unread: false,
-      ticketId: 'comp-105',
-    },
-  ];
+  const formatTimeAgo = (dateStr: string) => {
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
+  };
 
   if (isLoading) {
     return (
@@ -297,28 +286,36 @@ export const CitizenDashboard: React.FC = () => {
             </div>
 
             <div className="space-y-3 flex-1 overflow-y-auto">
-              {recentNotifications.map((notif) => (
-                <div
-                  key={notif.id}
-                  className={`p-3 rounded-2xl border text-xs space-y-1 transition-all ${
-                    notif.unread
-                      ? 'bg-forest-50/60 border-forest-200 shadow-subtle'
-                      : 'bg-surface-soft border-slate-100 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-navy-900">{notif.title}</span>
-                    <span className="text-[10px] text-slate-400">{notif.time}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-snug">{notif.message}</p>
-                  <Link
-                    to={`/citizen/complaints/${notif.ticketId}`}
-                    className="inline-block text-[11px] font-bold text-forest-800 hover:underline pt-0.5"
-                  >
-                    View Status Timeline →
-                  </Link>
+              {notifications.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  No notifications yet.
                 </div>
-              ))}
+              ) : (
+                notifications.map((notif) => (
+                  <div
+                    key={notif.id}
+                    className={`p-3 rounded-2xl border text-xs space-y-1 transition-all ${
+                      !notif.read
+                        ? 'bg-forest-50/60 border-forest-200 shadow-subtle'
+                        : 'bg-surface-soft border-slate-100 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-navy-900">{notif.title}</span>
+                      <span className="text-[10px] text-slate-400">{formatTimeAgo(notif.created_at)}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 leading-snug">{notif.message}</p>
+                    {notif.complaint_id && (
+                      <Link
+                        to={`/citizen/complaints/${notif.complaint_id}`}
+                        className="inline-block text-[11px] font-bold text-forest-800 hover:underline pt-0.5"
+                      >
+                        View Status Timeline →
+                      </Link>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">

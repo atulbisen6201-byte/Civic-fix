@@ -6,8 +6,10 @@ import { Card, CardContent } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
 
 export const CitizenProfilePage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
   const [saved, setSaved] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [name, setName] = useState(user?.name || 'Aarav Sharma');
   const [email, setEmail] = useState(user?.email || 'aarav.sharma@example.com');
   const [phone, setPhone] = useState(user?.phone || '+91 98765 43210');
@@ -23,10 +25,26 @@ export const CitizenProfilePage: React.FC = () => {
     }
   }, [user]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    if (!name.trim()) {
+      setErrorMsg('Full name cannot be empty.');
+      return;
+    }
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await updateProfile({
+        name: name.trim(),
+        phone: phone.trim(),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to update profile.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -88,10 +106,17 @@ export const CitizenProfilePage: React.FC = () => {
               leftIcon={<MapPin className="w-4 h-4" />}
             />
 
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                {errorMsg}
+              </div>
+            )}
+
             <div className="pt-4 flex items-center justify-end">
               <Button
                 type="submit"
                 variant="primary"
+                isLoading={isSubmitting}
                 leftIcon={saved ? <Check className="w-4 h-4" /> : undefined}
               >
                 {saved ? 'Changes Saved!' : 'Save Profile'}

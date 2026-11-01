@@ -11,7 +11,8 @@ import {
   ComplaintStatus, 
   ComplaintPriority,
   UserRole,
-  NotificationItem
+  NotificationItem,
+  Department
 } from '../types';
 import { 
   INITIAL_COMPLAINTS, 
@@ -29,6 +30,80 @@ const CATEGORIES_KEY = 'civicfix_categories';
 const STAFF_KEY = 'civicfix_staff';
 const USERS_KEY = 'civicfix_users';
 const NOTIFICATIONS_KEY = 'civicfix_notifications';
+const DEPARTMENTS_KEY = 'civicfix_departments';
+
+export const INITIAL_DEPARTMENTS: Department[] = [
+  {
+    id: 'dept-pwd',
+    name: 'Public Works Department (PWD)',
+    code: 'PWD',
+    head_of_department: 'Chief Engineer R. K. Mathur',
+    contact_email: 'pwd-dispatch@civicfix.gov',
+    contact_phone: '+91 11 2345 6701',
+    description: 'Responsible for arterial roads, pothole repairs, bridges, flyovers, pedestrian walkways, and structural municipal civil works.',
+    categories: ['Roads and Footpaths'],
+  },
+  {
+    id: 'dept-swm',
+    name: 'Solid Waste Management',
+    code: 'SWM',
+    head_of_department: 'Director Sunita Rao',
+    contact_email: 'swm-ops@civicfix.gov',
+    contact_phone: '+91 11 2345 6702',
+    description: 'Management of secondary garbage collection points, waste dumpsters, street sweeping, debris removal, and sanitary landfill operations.',
+    categories: ['Garbage and Cleanliness'],
+  },
+  {
+    id: 'dept-water',
+    name: 'Water Supply & Sewerage Board',
+    code: 'WSSB',
+    head_of_department: 'Superintending Engineer Karan Singh',
+    contact_email: 'waterboard-hotline@civicfix.gov',
+    contact_phone: '+91 11 2345 6703',
+    description: 'Potable water supply distribution network, burst water main patching, sewerage pipes, and stormwater drainage maintenance.',
+    categories: ['Water Supply', 'Drainage and Sewage'],
+  },
+  {
+    id: 'dept-elec',
+    name: 'Electricity & Street Lighting',
+    code: 'ESL',
+    head_of_department: 'Divisional Officer Arun Mehta',
+    contact_email: 'lighting-control@civicfix.gov',
+    contact_phone: '+91 11 2345 6704',
+    description: 'Maintenance of city streetlights, high-mast illumination, transformer safety fencing, and public electricity outages.',
+    categories: ['Streetlights and Public Electricity'],
+  },
+  {
+    id: 'dept-parks',
+    name: 'Parks & Horticulture',
+    code: 'P&H',
+    head_of_department: 'Chief Horticulturist Dr. Vandana Roy',
+    contact_email: 'horticulture@civicfix.gov',
+    contact_phone: '+91 11 2345 6705',
+    description: 'Public parks, community green spaces, children playgrounds, civic gardens, and urban tree maintenance.',
+    categories: ['Parks and Public Facilities'],
+  },
+  {
+    id: 'dept-traffic',
+    name: 'Traffic & Urban Mobility',
+    code: 'TUM',
+    head_of_department: 'Traffic Safety Director Vikram Adhikari',
+    contact_email: 'traffic-safety@civicfix.gov',
+    contact_phone: '+91 11 2345 6706',
+    description: 'Traffic signals, pedestrian crossings, speed humps, road signage, and junction traffic hazard mitigation.',
+    categories: ['Traffic and Public Safety'],
+  },
+  {
+    id: 'dept-env',
+    name: 'Environmental Protection Cell',
+    code: 'EPC',
+    head_of_department: 'Environmental Officer Shweta Nair',
+    contact_email: 'eco-action@civicfix.gov',
+    contact_phone: '+91 11 2345 6707',
+    description: 'Fallen trees, dangerous branches, air & noise pollution hotspots, and storm emergency response.',
+    categories: ['Environment and Fallen Trees', 'Other Civic Issues'],
+  },
+];
 
 // UUID detection helper to bridge demo string IDs vs PostgreSQL UUIDs
 const isValidUUID = (str?: string): boolean => {
@@ -350,7 +425,19 @@ export class IssueService {
     return list;
   }
 
-  static async getComplaintById(id: string): Promise<Complaint | null> {
+  static async getComplaintById(id: string, viewerRole?: UserRole): Promise<Complaint | null> {
+    const sanitizeResult = (item: Complaint | null): Complaint | null => {
+      if (!item) return null;
+      if (viewerRole === 'staff' || viewerRole === 'admin') return item;
+      return {
+        ...item,
+        comments: (item.comments || []).filter((c) => !c.is_internal),
+        timeline: (item.timeline || []).filter(
+          (t) => !t.is_internal && !t.title?.toLowerCase().includes('internal')
+        ),
+      };
+    };
+
     if (isSupabaseConfigured) {
       try {
         let query = supabase.from('issues').select(`
@@ -391,14 +478,16 @@ export class IssueService {
         if (error && error.code !== 'PGRST116') throw error;
         if (data) {
           const feedback = Array.isArray(data.issue_feedback) ? data.issue_feedback[0] : data.issue_feedback;
-          return mapDbIssueToComplaint(data, data.issue_images || [], data.issue_updates || [], feedback);
+          const mapped = mapDbIssueToComplaint(data, data.issue_images || [], data.issue_updates || [], feedback);
+          return sanitizeResult(mapped);
         }
       } catch (err) {
         console.warn('Supabase fetch single issue failed, checking local storage', err);
       }
     }
     const list = this.getStoredComplaints();
-    return list.find((c) => c.id === id || c.ticket_number === id) || null;
+    const found = list.find((c) => c.id === id || c.ticket_number === id) || null;
+    return sanitizeResult(found);
   }
 
   static async checkNearbyDuplicates(
@@ -519,6 +608,14 @@ export class IssueService {
         // Update local storage backup
         const current = this.getStoredComplaints();
         this.saveComplaints([mapped, ...current]);
+        this.pushNotification({
+          user_id: citizenUUID,
+          title: 'Complaint Lodged Successfully',
+          message: `Your grievance "${complaintData.title}" has been registered with ticket ${createdIssue.ticket_number}.`,
+          complaint_id: createdIssue.id,
+          ticket_number: createdIssue.ticket_number,
+          type: 'status_change',
+        });
         return mapped;
       } catch (err) {
         console.error('Failed to create in Supabase, saving to local store:', err);
@@ -553,6 +650,16 @@ export class IssueService {
     const current = this.getStoredComplaints();
     const updated = [newComplaint, ...current];
     this.saveComplaints(updated);
+
+    this.pushNotification({
+      user_id: complaintData.citizen_id || 'citizen-01',
+      title: 'Complaint Lodged Successfully',
+      message: `Your grievance "${complaintData.title}" has been registered with ticket ${ticketNumber}.`,
+      complaint_id: newId,
+      ticket_number: ticketNumber,
+      type: 'status_change',
+    });
+
     return newComplaint;
   }
 
@@ -677,11 +784,51 @@ export class IssueService {
             : updates.status === 'rejected'
             ? updates.rejection_reason || 'Report reviewed and determined outside municipal purview or invalid.'
             : updates.resolution_notes || 'Status changed in municipal records.',
-        performed_by_name: updates.assigned_staff_name || 'Municipal Supervisor',
-        role: updates.status === 'reopened' ? 'citizen' : 'admin',
+        performed_by_name:
+          updates.status === 'reopened'
+            ? existing.citizen_name || 'Citizen'
+            : updates.status === 'resolved' || updates.status === 'in_progress'
+            ? updates.assigned_staff_name || existing.assigned_staff_name || 'Field Officer'
+            : 'Municipal Supervisor',
+        role:
+          updates.status === 'reopened'
+            ? 'citizen'
+            : updates.status === 'in_progress' || updates.status === 'resolved'
+            ? 'staff'
+            : 'admin',
         timestamp,
         attachment_url: updates.resolution_evidence_url,
       });
+
+      // Dispatch in-app notification to the reporting citizen
+      const notifTitles: Record<string, string> = {
+        under_review: 'Complaint Under Review',
+        assigned: 'Field Officer Assigned',
+        in_progress: 'Work Commenced on Site',
+        resolved: 'Resolution Completed 🎉',
+        rejected: 'Grievance Rejected',
+        reopened: 'Complaint Reopened ⚠️',
+      };
+
+      const notifMessages: Record<string, string> = {
+        under_review: `Your complaint (${existing.ticket_number}) is currently under review by municipal supervisors.`,
+        assigned: `Officer ${updates.assigned_staff_name || 'Assigned'} (${updates.assigned_department || 'Municipal Dept'}) was dispatched for ${existing.ticket_number}.`,
+        in_progress: `Municipal field crew has commenced repair work on site for ${existing.ticket_number}.`,
+        resolved: `Resolution proof has been uploaded for ${existing.ticket_number}. Please inspect and rate the quality of work.`,
+        rejected: `Report ${existing.ticket_number} was reviewed and rejected. Reason: ${updates.rejection_reason || 'Outside municipal purview'}.`,
+        reopened: `Citizen reported persistence of defect on site for ${existing.ticket_number}. Rationale: ${updates.reopen_reason || 'Issue still ongoing'}.`,
+      };
+
+      if (notifTitles[updates.status] && existing.citizen_id) {
+        this.pushNotification({
+          user_id: existing.citizen_id,
+          title: notifTitles[updates.status],
+          message: notifMessages[updates.status],
+          complaint_id: existing.id,
+          ticket_number: existing.ticket_number,
+          type: updates.status === 'reopened' ? 'reopened' : 'status_change',
+        });
+      }
     }
 
     const updatedItem: Complaint = {
@@ -696,12 +843,22 @@ export class IssueService {
     return updatedItem;
   }
 
-  static async reopenComplaint(id: string, reason: string, citizenName: string): Promise<Complaint> {
-    return this.updateComplaint(id, {
+  static async reopenComplaint(id: string, reason: string, citizenName: string = 'Citizen'): Promise<Complaint> {
+    const complaint = await this.getComplaintById(id);
+    const updated = await this.updateComplaint(id, {
       status: 'reopened',
       reopen_reason: reason,
       reopened_at: new Date().toISOString(),
     });
+
+    await this.logAuditEvent(
+      'Complaint Reopened',
+      `Citizen ${citizenName} reopened grievance #${updated.ticket_number}. Defect persistence rationale: "${reason}"`,
+      { id: updated.citizen_id || 'user-citizen-01', name: citizenName, role: 'citizen' },
+      { id: updated.id, ticket_number: updated.ticket_number }
+    );
+
+    return updated;
   }
 
   static async submitFeedback(id: string, rating: number, comment: string): Promise<Complaint> {
@@ -721,11 +878,20 @@ export class IssueService {
       }
     }
 
-    return this.updateComplaint(id, {
+    const updated = await this.updateComplaint(id, {
       feedback_rating: rating,
       feedback_comment: comment,
       feedback_submitted_at: new Date().toISOString(),
     });
+
+    await this.logAuditEvent(
+      'Citizen Feedback Submitted',
+      `Citizen rated resolution ${rating} out of 5 stars with comment: "${comment || 'No comment provided'}"`,
+      { id: updated.citizen_id || 'user-citizen-01', name: updated.citizen_name || 'Citizen', role: 'citizen' },
+      { id: updated.id, ticket_number: updated.ticket_number }
+    );
+
+    return updated;
   }
 
   static async toggleUpvote(id: string): Promise<Complaint> {
@@ -749,6 +915,58 @@ export class IssueService {
   }
 
   // --- NOTIFICATIONS MANAGEMENT ---
+  static async pushNotification(notification: {
+    user_id: string;
+    title: string;
+    message: string;
+    complaint_id?: string;
+    ticket_number?: string;
+    type?: 'status_change' | 'assignment' | 'comment' | 'reopened' | 'system';
+  }): Promise<NotificationItem> {
+    const newNotif: NotificationItem = {
+      id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      user_id: notification.user_id,
+      title: notification.title,
+      message: notification.message,
+      complaint_id: notification.complaint_id,
+      ticket_number: notification.ticket_number,
+      read: false,
+      created_at: new Date().toISOString(),
+      type: notification.type || 'status_change',
+    };
+
+    // Push to Supabase if configured & user ID is valid UUID
+    if (isSupabaseConfigured && isValidUUID(notification.user_id)) {
+      try {
+        await supabase.from('notifications').insert([
+          {
+            user_id: notification.user_id,
+            title: notification.title,
+            message: notification.message,
+            issue_id: notification.complaint_id && isValidUUID(notification.complaint_id) ? notification.complaint_id : undefined,
+            ticket_number: notification.ticket_number,
+            read: false,
+            type: notification.type || 'status_change',
+          },
+        ]);
+      } catch (err) {
+        console.warn('Supabase notification dispatch failed, stored in local cache:', err);
+      }
+    }
+
+    // Always store in local cache for immediate UI responsiveness
+    try {
+      const existing = await this.getNotifications();
+      const updated = [newNotif, ...existing.filter((n) => n.id !== newNotif.id)];
+      localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent('civicfix:notifications-updated', { detail: newNotif }));
+    } catch (err) {
+      console.warn('Local notification cache error:', err);
+    }
+
+    return newNotif;
+  }
+
   static async getNotifications(userId?: string): Promise<NotificationItem[]> {
     if (isSupabaseConfigured && userId && isValidUUID(userId)) {
       try {
@@ -833,6 +1051,7 @@ export class IssueService {
     const notifs = await this.getNotifications();
     const updated = notifs.map(n => n.id === id ? { ...n, read: true } : n);
     localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('civicfix:notifications-updated'));
   }
 
   static async markAllNotificationsRead(userId?: string): Promise<void> {
@@ -846,6 +1065,271 @@ export class IssueService {
     const notifs = await this.getNotifications();
     const updated = notifs.map(n => ({ ...n, read: true }));
     localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('civicfix:notifications-updated'));
+  }
+
+  // --- STAFF WORKFLOW ACTIONS ---
+  static async startWork(
+    id: string,
+    staffUser: { id: string; name: string; department?: string }
+  ): Promise<Complaint> {
+    const updated = await this.updateComplaint(id, {
+      status: 'in_progress',
+      assigned_staff_id: staffUser.id,
+      assigned_staff_name: staffUser.name,
+      assigned_department: staffUser.department,
+    });
+
+    await this.logAuditEvent(
+      'Field Work Commenced',
+      `Officer ${staffUser.name} commenced active repair operations on-site.`,
+      { id: staffUser.id, name: staffUser.name, role: 'staff' },
+      { id: updated.id, ticket_number: updated.ticket_number }
+    );
+
+    return updated;
+  }
+
+  static async recordProgressUpdate(
+    id: string,
+    title: string,
+    description: string,
+    staffUser: { id: string; name: string; department?: string },
+    attachmentUrl?: string
+  ): Promise<Complaint> {
+    const current = this.getStoredComplaints();
+    const index = current.findIndex((c) => c.id === id);
+    if (index === -1) throw new Error('Complaint not found');
+
+    const existing = current[index];
+    const timestamp = new Date().toISOString();
+
+    const progressEvent: TimelineEvent = {
+      id: `tl-progress-${Date.now()}`,
+      complaint_id: id,
+      status: existing.status,
+      title: title.trim() || 'Work Progress Milestone',
+      description: description.trim(),
+      performed_by_name: staffUser.name,
+      role: 'staff',
+      timestamp,
+      attachment_url: attachmentUrl,
+    };
+
+    const newTimeline = [...(existing.timeline || []), progressEvent];
+    const updatedItem: Complaint = {
+      ...existing,
+      timeline: newTimeline,
+      updated_at: timestamp,
+    };
+
+    current[index] = updatedItem;
+    this.saveComplaints(current);
+
+    if (existing.citizen_id) {
+      this.pushNotification({
+        user_id: existing.citizen_id,
+        title: `Work Progress: ${existing.ticket_number}`,
+        message: `${title}: ${description.slice(0, 100)}...`,
+        complaint_id: existing.id,
+        ticket_number: existing.ticket_number,
+        type: 'status_change',
+      });
+    }
+
+    await this.logAuditEvent(
+      'Work Progress Recorded',
+      `Field Officer ${staffUser.name}: ${title} - ${description.slice(0, 80)}`,
+      { id: staffUser.id, name: staffUser.name, role: 'staff' },
+      { id: updatedItem.id, ticket_number: updatedItem.ticket_number }
+    );
+
+    return updatedItem;
+  }
+
+  static async addInternalNote(
+    id: string,
+    content: string,
+    staffUser: { id: string; name: string; department?: string }
+  ): Promise<Complaint> {
+    const current = this.getStoredComplaints();
+    const index = current.findIndex((c) => c.id === id);
+    if (index === -1) throw new Error('Complaint not found');
+
+    const existing = current[index];
+    const timestamp = new Date().toISOString();
+
+    const internalComment = {
+      id: `comm-int-${Date.now()}`,
+      complaint_id: id,
+      user_id: staffUser.id,
+      user_name: staffUser.name,
+      user_role: 'staff' as const,
+      content: content.trim(),
+      created_at: timestamp,
+      is_internal: true,
+    };
+
+    const internalTimelineEvent: TimelineEvent = {
+      id: `tl-internal-${Date.now()}`,
+      complaint_id: id,
+      status: existing.status,
+      title: 'Internal Operational Note',
+      description: content.trim(),
+      performed_by_name: staffUser.name,
+      role: 'staff',
+      timestamp,
+      is_internal: true,
+    };
+
+    const updatedItem: Complaint = {
+      ...existing,
+      comments: [...(existing.comments || []), internalComment],
+      timeline: [...(existing.timeline || []), internalTimelineEvent],
+      updated_at: timestamp,
+    };
+
+    current[index] = updatedItem;
+    this.saveComplaints(current);
+
+    await this.logAuditEvent(
+      'Internal Operational Note Logged',
+      `Field Officer ${staffUser.name} added internal operational note: ${content.slice(0, 60)}...`,
+      { id: staffUser.id, name: staffUser.name, role: 'staff' },
+      { id: updatedItem.id, ticket_number: updatedItem.ticket_number }
+    );
+
+    return updatedItem;
+  }
+
+  static async resolveComplaintWithProof(
+    id: string,
+    resolutionNotes: string,
+    resolutionEvidenceUrl: string,
+    staffUser: { id: string; name: string; department?: string },
+    materialsUsed?: string
+  ): Promise<Complaint> {
+    const cleanNotes = resolutionNotes.trim();
+    const cleanEvidence = resolutionEvidenceUrl.trim();
+
+    if (!cleanNotes || cleanNotes.length < 15) {
+      throw new Error('Resolution notes must be at least 15 characters long.');
+    }
+    if (!cleanEvidence) {
+      throw new Error('A resolution proof photograph is mandatory before closing this ticket.');
+    }
+
+    const fullNotes = materialsUsed?.trim()
+      ? `${cleanNotes} (Materials/Equipment: ${materialsUsed.trim()})`
+      : cleanNotes;
+
+    const resolved = await this.updateComplaint(id, {
+      status: 'resolved',
+      resolved_at: new Date().toISOString(),
+      resolution_notes: fullNotes,
+      resolution_evidence_url: cleanEvidence,
+      assigned_staff_name: staffUser.name,
+    });
+
+    await this.logAuditEvent(
+      'Resolution Submitted & Verified',
+      `Field Officer ${staffUser.name} submitted completion proof and closed ticket ${resolved.ticket_number}. Notes: ${fullNotes.slice(0, 70)}...`,
+      { id: staffUser.id, name: staffUser.name, role: 'staff' },
+      { id: resolved.id, ticket_number: resolved.ticket_number }
+    );
+
+    return resolved;
+  }
+
+  static async getStaffNotifications(staffId?: string, department?: string): Promise<NotificationItem[]> {
+    const all = await this.getNotifications();
+    const complaints = await this.getComplaints();
+    const now = Date.now();
+
+    // Generate dynamic SLA warnings and approaching deadlines from complaints
+    const staffNotifications: NotificationItem[] = [];
+
+    complaints.forEach((c) => {
+      const isRelevant =
+        (staffId && c.assigned_staff_id === staffId) ||
+        (c.assigned_staff_name && c.assigned_staff_name.toLowerCase().includes('vikram')) ||
+        (department && c.assigned_department === department);
+
+      if (!isRelevant || c.status === 'resolved' || c.status === 'rejected') return;
+
+      const targetTime = c.target_resolution_date ? new Date(c.target_resolution_date).getTime() : 0;
+      const hoursLeft = targetTime ? (targetTime - now) / (3600 * 1000) : 999;
+
+      if (targetTime && targetTime < now) {
+        staffNotifications.push({
+          id: `staff-overdue-${c.id}`,
+          user_id: staffId || 'staff-01',
+          title: '🚨 SLA Overdue Alert',
+          message: `Work order ${c.ticket_number} (${c.title}) has exceeded its mandated SLA resolution window. Immediate on-site closure required.`,
+          complaint_id: c.id,
+          ticket_number: c.ticket_number,
+          read: false,
+          created_at: c.target_resolution_date || new Date().toISOString(),
+          type: 'sla_warning',
+        });
+      } else if (targetTime && hoursLeft <= 6 && hoursLeft > 0) {
+        staffNotifications.push({
+          id: `staff-approaching-${c.id}`,
+          user_id: staffId || 'staff-01',
+          title: '⏱️ SLA Deadline Approaching',
+          message: `Ticket ${c.ticket_number} is due in ${Math.ceil(hoursLeft)} hours. Ensure completion proof is captured and submitted.`,
+          complaint_id: c.id,
+          ticket_number: c.ticket_number,
+          read: false,
+          created_at: new Date(Date.now() - 3600000).toISOString(),
+          type: 'sla_warning',
+        });
+      }
+    });
+
+    // Add administrative instructions & assignment notices
+    const systemNotifs: NotificationItem[] = [
+      {
+        id: 'staff-instr-1',
+        user_id: staffId || 'staff-01',
+        title: '📋 Administrative Operational Notice',
+        message: 'Municipal Commissioner Directive: All monsoon road-patching and pothole grievances must upload dual pre/post photographic evidence before closing.',
+        read: false,
+        created_at: new Date(Date.now() - 14400000).toISOString(),
+        type: 'instruction',
+      },
+      {
+        id: 'staff-instr-2',
+        user_id: staffId || 'staff-01',
+        title: '🔄 Reassigned Work Order',
+        message: 'Ticket CF-2025-101 was reassigned to your primary sector (Ward 24) following heavy vehicle traffic diversion.',
+        complaint_id: 'comp-101',
+        ticket_number: 'CF-2025-101',
+        read: true,
+        created_at: new Date(Date.now() - 86400000).toISOString(),
+        type: 'assignment',
+      },
+      {
+        id: 'staff-instr-3',
+        user_id: staffId || 'staff-01',
+        title: '👷 New Priority Assignment',
+        message: 'Emergency water main rupture on MG Road (CF-2025-103) assigned to your field squad. Priority: Urgent.',
+        complaint_id: 'comp-103',
+        ticket_number: 'CF-2025-103',
+        read: false,
+        created_at: new Date(Date.now() - 3600000).toISOString(),
+        type: 'assignment',
+      },
+    ];
+
+    const combined = [...staffNotifications, ...systemNotifs, ...all.filter(n => n.type === 'assignment')];
+    // De-duplicate by ID
+    const seen = new Set<string>();
+    return combined.filter(n => {
+      if (seen.has(n.id)) return false;
+      seen.add(n.id);
+      return true;
+    });
   }
 
   // --- OVERDUE & SLA CALCULATION ---
@@ -892,7 +1376,7 @@ export class IssueService {
     action: string,
     details: string,
     actor: { id: string; name: string; role: UserRole },
-    complaint?: { id: string; ticket_number: string }
+    complaint?: { id?: string; ticket_number?: string }
   ): Promise<AuditLog> {
     const newLog: AuditLog = {
       id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -1075,6 +1559,103 @@ export class IssueService {
     return newUser;
   }
 
+  // --- DEPARTMENT MANAGEMENT ---
+  private static getStoredDepartments(): Department[] {
+    const saved = localStorage.getItem(DEPARTMENTS_KEY);
+    if (!saved) {
+      localStorage.setItem(DEPARTMENTS_KEY, JSON.stringify(INITIAL_DEPARTMENTS));
+      return INITIAL_DEPARTMENTS;
+    }
+    try {
+      return JSON.parse(saved);
+    } catch {
+      return INITIAL_DEPARTMENTS;
+    }
+  }
+
+  static async getDepartments(): Promise<Department[]> {
+    const baseDepts = this.getStoredDepartments();
+    const staff = await this.getStaffMembers();
+
+    return baseDepts.map((d) => {
+      const activeStaff = staff.filter((s) => s.department === d.name).length;
+      return {
+        ...d,
+        active_staff_count: activeStaff > 0 ? activeStaff : d.active_staff_count || 1,
+      };
+    });
+  }
+
+  static async addDepartment(deptData: Omit<Department, 'id'>): Promise<Department> {
+    const newDept: Department = {
+      ...deptData,
+      id: `dept-${Date.now()}`,
+    };
+    const current = this.getStoredDepartments();
+    const updated = [...current, newDept];
+    localStorage.setItem(DEPARTMENTS_KEY, JSON.stringify(updated));
+
+    await this.logAuditEvent(
+      'Department Registered',
+      `Registered new municipal department "${newDept.name}" (${newDept.code}) with lead ${newDept.head_of_department}`,
+      { id: 'admin-01', name: 'Elena Rostova', role: 'admin' }
+    );
+
+    return newDept;
+  }
+
+  static async updateDepartment(id: string, updates: Partial<Department>): Promise<Department> {
+    const current = this.getStoredDepartments();
+    const index = current.findIndex((d) => d.id === id);
+    if (index === -1) throw new Error('Department not found');
+
+    const updatedDept = { ...current[index], ...updates };
+    current[index] = updatedDept;
+    localStorage.setItem(DEPARTMENTS_KEY, JSON.stringify(current));
+
+    await this.logAuditEvent(
+      'Department Configuration Modified',
+      `Updated details for department "${updatedDept.name}"`,
+      { id: 'admin-01', name: 'Elena Rostova', role: 'admin' }
+    );
+
+    return updatedDept;
+  }
+
+  static async recalculateCategoryDeadlines(
+    categoryName: ComplaintCategory,
+    newSlaHours: number,
+    adminName: string = 'Elena Rostova'
+  ): Promise<{ updatedCount: number }> {
+    const complaints = this.getStoredComplaints();
+    let updatedCount = 0;
+
+    const modified = complaints.map((c) => {
+      if (c.category === categoryName && c.status !== 'resolved' && c.status !== 'rejected') {
+        const createdTime = new Date(c.created_at).getTime();
+        const newDeadline = new Date(createdTime + newSlaHours * 3600 * 1000).toISOString();
+        updatedCount++;
+        return {
+          ...c,
+          target_resolution_date: newDeadline,
+          updated_at: new Date().toISOString(),
+        };
+      }
+      return c;
+    });
+
+    if (updatedCount > 0) {
+      this.saveComplaints(modified);
+      await this.logAuditEvent(
+        'SLA Deadlines Recalculated',
+        `Recalculated active deadlines for ${updatedCount} open ticket(s) in category "${categoryName}" to ${newSlaHours}h window`,
+        { id: 'admin-01', name: adminName, role: 'admin' }
+      );
+    }
+
+    return { updatedCount };
+  }
+
   // --- ADMINISTRATIVE ACTIONS & COMMENTS ---
   static async addComment(
     complaintId: string,
@@ -1129,6 +1710,17 @@ export class IssueService {
       { id: 'admin-01', name: adminName, role: 'admin' },
       { id: updated.id, ticket_number: updated.ticket_number }
     );
+
+    if (staffId) {
+      await this.pushNotification({
+        user_id: staffId,
+        title: 'New Complaint Dispatched',
+        message: `Ticket ${updated.ticket_number} (${updated.category}) was assigned to you with a ${deadlineHours}h SLA.`,
+        complaint_id: updated.id,
+        ticket_number: updated.ticket_number,
+        type: 'assignment',
+      });
+    }
 
     return updated;
   }

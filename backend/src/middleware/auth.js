@@ -82,3 +82,44 @@ export const requireRole = (roles = []) => {
   };
 };
 
+export const optionalAuth = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    req.user = null;
+    return next();
+  }
+
+  const token = authHeader.split(' ')[1];
+  if (!isSupabaseConfigured || !supabase) {
+    req.user = null;
+    return next();
+  }
+
+  try {
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) {
+      req.user = null;
+      return next();
+    }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id, name, email, role, department, status')
+      .eq('id', user.id)
+      .single();
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      name: profile?.name || user.user_metadata?.name || 'User',
+      role: profile?.role || 'citizen',
+      department: profile?.department || null,
+      status: profile?.status || 'active'
+    };
+    return next();
+  } catch (err) {
+    req.user = null;
+    return next();
+  }
+};
+

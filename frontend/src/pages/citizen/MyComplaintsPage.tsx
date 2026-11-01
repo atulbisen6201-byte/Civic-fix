@@ -21,6 +21,7 @@ import { Complaint, ComplaintCategory, ComplaintStatus } from '../../types';
 import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
+import { Pagination } from '../../components/common/Pagination';
 import { Skeleton } from '../../components/feedback/Skeleton';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { formatDate } from '../../lib/utils';
@@ -302,37 +303,17 @@ export const MyComplaintsPage: React.FC = () => {
           ))}
 
           {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="pt-4 flex items-center justify-between text-xs text-slate-600">
-              <span>
-                Showing {(currentPage - 1) * itemsPerPage + 1}–
-                {Math.min(currentPage * itemsPerPage, complaints.length)} of {complaints.length} complaints
-              </span>
-
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                  leftIcon={<ChevronLeft className="w-3.5 h-3.5" />}
-                >
-                  Previous
-                </Button>
-                <span className="px-3 py-1 font-bold text-navy-900 bg-slate-100 rounded-lg">
-                  Page {currentPage} of {totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                  rightIcon={<ChevronRight className="w-3.5 h-3.5" />}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+          {complaints.length > 0 && (
+            <Card className="border-slate-200 bg-white">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={complaints.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                itemName="complaints"
+              />
+            </Card>
           )}
         </div>
       )}

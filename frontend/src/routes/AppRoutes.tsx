@@ -30,6 +30,7 @@ import { AdminComplaintsPage } from '../pages/admin/AdminComplaintsPage';
 import { AdminComplaintDetailPage } from '../pages/admin/AdminComplaintDetailPage';
 import { AdminAssignmentsPage } from '../pages/admin/AdminAssignmentsPage';
 import { AdminCategoriesPage } from '../pages/admin/AdminCategoriesPage';
+import { AdminDepartmentsPage } from '../pages/admin/AdminDepartmentsPage';
 import { AdminUsersPage } from '../pages/admin/AdminUsersPage';
 import { AdminAuditLogsPage } from '../pages/admin/AdminAuditLogsPage';
 import { AdminAnalyticsPage } from '../pages/admin/AdminAnalyticsPage';
@@ -40,6 +41,7 @@ import { StaffDashboard } from '../pages/staff/StaffDashboard';
 import { StaffAssignedIssuesPage } from '../pages/staff/StaffAssignedIssuesPage';
 import { StaffIssueDetailPage } from '../pages/staff/StaffIssueDetailPage';
 import { StaffProfilePage } from '../pages/staff/StaffProfilePage';
+import { StaffNotificationsPage } from '../pages/staff/StaffNotificationsPage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -65,6 +67,8 @@ export const AppRoutes: React.FC = () => {
           <Route path="complaints/:id" element={<CitizenComplaintDetailPage />} />
           <Route path="notifications" element={<CitizenNotificationsPage />} />
           <Route path="profile" element={<CitizenProfilePage />} />
+          <Route path="explore" element={<ExplorePage />} />
+          <Route path="map" element={<MapPage />} />
         </Route>
       </Route>
 
@@ -76,6 +80,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="complaints" element={<AdminComplaintsPage />} />
           <Route path="complaints/:id" element={<AdminComplaintDetailPage />} />
           <Route path="assignments" element={<AdminAssignmentsPage />} />
+          <Route path="departments" element={<AdminDepartmentsPage />} />
           <Route path="categories" element={<AdminCategoriesPage />} />
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="audit-logs" element={<AdminAuditLogsPage />} />
@@ -91,6 +96,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="dashboard" element={<StaffDashboard />} />
           <Route path="assigned-issues" element={<StaffAssignedIssuesPage />} />
           <Route path="issues/:id" element={<StaffIssueDetailPage />} />
+          <Route path="notifications" element={<StaffNotificationsPage />} />
           <Route path="profile" element={<StaffProfilePage />} />
         </Route>
       </Route>

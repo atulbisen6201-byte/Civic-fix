@@ -12,14 +12,14 @@ import {
   Shield,
   HardHat,
   Users,
-  Info
+  Info,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  Loader2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Button } from '../common/Button';
-import { Input } from '../common/Input';
-import { Card, CardContent } from '../common/Card';
 import { Modal } from '../common/Modal';
-import { Logo } from '../common/Logo';
 import { UserRole } from '../../types';
 
 interface AuthCardProps {
@@ -38,6 +38,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
   const [role, setRole] = useState<UserRole>('citizen');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -158,186 +159,234 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-8">
-      <div className="max-w-md w-full space-y-5">
+    <div className="min-h-[calc(100vh-5.5rem)] bg-[#E8F1EE] flex items-center justify-center px-4 py-8 sm:py-12">
+      <div className="max-w-md w-full space-y-6">
+        
         {/* Header with CivicFix Brand */}
-        <div className="text-center space-y-1.5">
-          <div className="flex justify-center mb-1">
-            <Logo size="lg" showText={false} />
+        <div className="text-center space-y-2">
+          <div 
+            className="w-13 h-13 rounded-2xl bg-[#176B65] text-white flex items-center justify-center mx-auto shadow-[4px_4px_10px_#CBDAD3,-4px_-4px_10px_#FFFFFF] transition-transform hover:scale-105 duration-200" 
+            style={{ width: '3.25rem', height: '3.25rem' }}
+          >
+            <ShieldCheck className="w-7 h-7 text-[#A3BDB2]" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-navy-900 tracking-tight">
-            {mode === 'signin' ? 'Sign In to CivicFix' : 'Join CivicFix'}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            {mode === 'signin'
-              ? 'Access your personalized smart city grievance portal'
-              : 'Create a verified citizen account to report and track city issues'}
-          </p>
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black text-[#263746] tracking-tight">
+              {mode === 'signin' ? 'Sign In to CivicFix' : 'Join CivicFix'}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#718096] font-medium mt-1">
+              {mode === 'signin'
+                ? 'Access your personalized smart city grievance portal'
+                : 'Create a verified citizen account to report and track city issues'}
+            </p>
+          </div>
         </div>
 
+        {/* Elevated Soft Neumorphic Auth Card */}
+        <div className="rounded-3xl bg-[#FAF9F6] border border-[#D8E3DE] shadow-[8px_8px_20px_#CBDAD3,-8px_-8px_20px_#FFFFFF] p-6 sm:p-8 space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            
+            {/* Error Banner */}
+            {error && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-[#DC5555] text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#DC5555]" />
+                <span>{error}</span>
+              </div>
+            )}
 
-        {/* Auth Card Container */}
-        <Card className="glass-panel rounded-3xl border-white/80 shadow-subtle">
-          <CardContent className="p-6 space-y-4">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Error Banner */}
-              {error && (
-                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold leading-relaxed flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                  <span>{error}</span>
-                </div>
-              )}
+            {/* Informational Role Notice */}
+            {roleNotice && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[#D99026] text-xs font-medium leading-relaxed flex items-start gap-2.5">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#D99026]" />
+                <span>{roleNotice}</span>
+              </div>
+            )}
 
-              {/* Informational Role Notice */}
-              {roleNotice && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium leading-relaxed flex items-start gap-2">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-                  <span>{roleNotice}</span>
-                </div>
-              )}
-
-              {/* Sign Up Fields: Full Name & Phone */}
-              {mode === 'signup' && (
-                <>
-                  <Input
-                    label="Full Name *"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Aarav Sharma"
-                    leftIcon={<UserIcon className="w-4 h-4" />}
-                  />
-
-                  <Input
-                    label="Mobile Phone (for SMS updates)"
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    leftIcon={<Phone className="w-4 h-4" />}
-                  />
-                </>
-              )}
-
-              {/* Email Address */}
-              <Input
-                label="Email Address *"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={
-                  role === 'admin'
-                    ? 'elena.admin@civicfix.gov'
-                    : role === 'staff'
-                    ? 'vikram.field@civicfix.gov'
-                    : 'aarav.sharma@example.com'
-                }
-                leftIcon={<Mail className="w-4 h-4" />}
-              />
-
-              {/* Password */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="block text-sm font-semibold text-navy-800 tracking-tight">
-                    Password *
+            {/* Sign Up Mode Fields (Full Name & Phone) if fallback needed */}
+            {mode === 'signup' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-[#263746] uppercase tracking-wider">
+                    Full Name <span className="text-[#DC5555]">*</span>
                   </label>
-                  {mode === 'signin' && (
-                    <button
-                      type="button"
-                      onClick={() => setResetModalOpen(true)}
-                      className="text-xs font-bold text-forest-800 hover:underline"
-                    >
-                      Forgot Password?
-                    </button>
-                  )}
+                  <div className="relative rounded-xl border border-[#D8E3DE] bg-[#EDF3F0] shadow-[inset_4px_4px_8px_#D5E2DB,inset_-4px_-4px_8px_#FFFFFF] focus-within:border-[#176B65] transition-all">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#718096]">
+                      <UserIcon className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Aarav Sharma"
+                      className="w-full pl-10 pr-4 py-2.5 bg-transparent text-sm text-[#263746] placeholder:text-[#718096]/60 focus:outline-none"
+                    />
+                  </div>
                 </div>
-                <Input
-                  type="password"
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-[#263746] uppercase tracking-wider">
+                    Mobile Phone <span className="text-[11px] font-normal text-[#718096] lowercase">(for SMS updates)</span>
+                  </label>
+                  <div className="relative rounded-xl border border-[#D8E3DE] bg-[#EDF3F0] shadow-[inset_4px_4px_8px_#D5E2DB,inset_-4px_-4px_8px_#FFFFFF] focus-within:border-[#176B65] transition-all">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#718096]">
+                      <Phone className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full pl-10 pr-4 py-2.5 bg-transparent text-sm text-[#263746] placeholder:text-[#718096]/60 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Email Address */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-[#263746] uppercase tracking-wider">
+                Email Address <span className="text-[#DC5555]">*</span>
+              </label>
+              <div className="relative rounded-xl border border-[#D8E3DE] bg-[#EDF3F0] shadow-[inset_4px_4px_8px_#D5E2DB,inset_-4px_-4px_8px_#FFFFFF] focus-within:border-[#176B65] transition-all">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#718096]">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={
+                    role === 'admin'
+                      ? 'elena.admin@civicfix.gov'
+                      : role === 'staff'
+                      ? 'vikram.field@civicfix.gov'
+                      : 'aarav.sharma@example.com'
+                  }
+                  className="w-full pl-10 pr-4 py-2.5 bg-transparent text-sm text-[#263746] placeholder:text-[#718096]/60 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Password */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-[#263746] uppercase tracking-wider">
+                  Password <span className="text-[#DC5555]">*</span>
+                </label>
+                {mode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => setResetModalOpen(true)}
+                    className="text-xs font-bold text-[#176B65] hover:text-[#125650] hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                )}
+              </div>
+              <div className="relative rounded-xl border border-[#D8E3DE] bg-[#EDF3F0] shadow-[inset_4px_4px_8px_#D5E2DB,inset_-4px_-4px_8px_#FFFFFF] focus-within:border-[#176B65] transition-all">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#718096]">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <input
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  leftIcon={<Lock className="w-4 h-4" />}
+                  className="w-full pl-10 pr-10 py-2.5 bg-transparent text-sm text-[#263746] placeholder:text-[#718096]/60 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#718096] hover:text-[#263746] transition-colors"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Role Selection (Citizen, Admin, Staff) */}
+            <div className="pt-1">
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs font-bold text-[#263746] uppercase tracking-wider">
+                  {mode === 'signin' ? 'Sign In as Role' : 'Account Type'}
+                </label>
+                {mode === 'signup' && (
+                  <span className="text-[11px] font-bold text-[#176B65] bg-[#EDF3F0] px-2.5 py-0.5 rounded-full border border-[#D8E3DE]">
+                    Citizen Only
+                  </span>
+                )}
               </div>
 
-              {/* Role Selection (Citizen, Admin, Staff) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-sm font-semibold text-navy-800 tracking-tight">
-                    {mode === 'signin' ? 'Sign In as Role' : 'Account Type'}
-                  </label>
-                  {mode === 'signup' && (
-                    <span className="text-[11px] font-bold text-forest-800 bg-forest-50 px-2 py-0.5 rounded-full border border-forest-200">
-                      Citizen Only
-                    </span>
-                  )}
-                </div>
+              <div className="grid grid-cols-3 gap-2.5 text-xs">
+                {(['citizen', 'admin', 'staff'] as UserRole[]).map((r) => {
+                  const isSelected = role === r;
+                  const isDisabledInSignup = mode === 'signup' && r !== 'citizen';
 
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  {(['citizen', 'admin', 'staff'] as UserRole[]).map((r) => {
-                    const isSelected = role === r;
-                    const isDisabledInSignup = mode === 'signup' && r !== 'citizen';
-
-                    return (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => handleRoleSelect(r)}
-                        className={`py-2 px-1 rounded-xl border capitalize font-bold transition-all duration-150 flex items-center justify-center gap-1.5 ${
-                          isSelected
-                            ? 'bg-forest-800 text-white border-forest-800 shadow-sm ring-2 ring-forest-700/40'
-                            : isDisabledInSignup
-                            ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
-                        }`}
-                      >
-                        {r === 'admin' && <Shield className="w-3.5 h-3.5" />}
-                        {r === 'staff' && <HardHat className="w-3.5 h-3.5" />}
-                        {r === 'citizen' && <Users className="w-3.5 h-3.5" />}
-                        <span>{r}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1.5">
-                  {role === 'citizen' && '• Access Citizen Dashboard, file grievances, track status, public map.'}
-                  {role === 'admin' && '• Access Municipal Command, triage all complaints, dispatch staff, SLA controls.'}
-                  {role === 'staff' && '• Access Field Operations, update assigned complaints, submit photo proof.'}
-                </p>
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => handleRoleSelect(r)}
+                      className={`py-2.5 px-2 rounded-xl border capitalize font-bold transition-all duration-150 flex items-center justify-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-[#176B65] text-white border-[#176B65] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF]'
+                          : isDisabledInSignup
+                          ? 'bg-[#EDF3F0] text-[#718096]/40 border-[#D8E3DE] cursor-not-allowed opacity-60'
+                          : 'bg-[#FAF9F6] text-[#263746] border-[#D8E3DE] shadow-[2px_2px_6px_#CBDAD3,-2px_-2px_6px_#FFFFFF] hover:bg-[#EDF3F0] hover:text-[#176B65] hover:border-[#A3BDB2]'
+                      }`}
+                    >
+                      {r === 'admin' && <Shield className="w-3.5 h-3.5" />}
+                      {r === 'staff' && <HardHat className="w-3.5 h-3.5" />}
+                      {r === 'citizen' && <Users className="w-3.5 h-3.5" />}
+                      <span>{r}</span>
+                    </button>
+                  );
+                })}
               </div>
+              <p className="text-[11px] text-[#718096] mt-2 leading-relaxed">
+                {role === 'citizen' && '• Access Citizen Dashboard, file grievances, track status, public map.'}
+                {role === 'admin' && '• Access Municipal Command, triage all complaints, dispatch staff, SLA controls.'}
+                {role === 'staff' && '• Access Field Operations, update assigned complaints, submit photo proof.'}
+              </p>
+            </div>
 
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                variant="primary"
-                className="w-full justify-center shadow-subtle py-2.5 mt-2 font-bold"
-                isLoading={isLoading}
-                rightIcon={<ArrowRight className="w-4 h-4" />}
-              >
-                {mode === 'signin' ? `Sign In as ${role.toUpperCase()}` : 'Create Citizen Account'}
-              </Button>
-            </form>
-
-          </CardContent>
-        </Card>
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3 px-6 rounded-xl font-bold text-sm text-white bg-[#176B65] hover:bg-[#125650] shadow-[4px_4px_12px_#CBDAD3,-4px_-4px_12px_#FFFFFF] active:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.25)] transition-all duration-200 flex items-center justify-center gap-2 mt-3 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                <>
+                  <span>{mode === 'signin' ? `Sign In as ${role.toUpperCase()}` : 'Create Citizen Account'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+        </div>
 
         {/* Footer Navigation Link */}
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-[#718096]">
           {mode === 'signin' ? (
             <>
               Don’t have an account?{' '}
               <button
                 type="button"
                 onClick={() => {
-                  setMode('signup');
-                  setRole('citizen');
-                  setError('');
-                  navigate('/register', { replace: true });
+                  navigate('/register');
                 }}
-                className="font-bold text-forest-800 hover:underline"
+                className="font-bold text-[#176B65] hover:text-[#125650] hover:underline"
               >
                 Register as Citizen
               </button>
@@ -352,13 +401,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
                   setError('');
                   navigate('/login', { replace: true });
                 }}
-                className="font-bold text-forest-800 hover:underline"
+                className="font-bold text-[#176B65] hover:text-[#125650] hover:underline"
               >
                 Sign in here
               </button>
             </>
           )}
         </p>
+
       </div>
 
       {/* Forgot Password Recovery Modal */}
@@ -371,32 +421,45 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
           maxWidth="sm"
         >
           {resetSuccess ? (
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium space-y-1 text-center">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-1" />
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-[#16856F] text-xs font-medium space-y-1 text-center">
+              <CheckCircle2 className="w-6 h-6 text-[#16856F] mx-auto mb-1" />
               <p className="font-bold">Password Reset Request Processed</p>
-              <p className="text-slate-600">Please check your inbox for instructions to reset your password.</p>
+              <p className="text-[#718096]">Please check your inbox for instructions to reset your password.</p>
             </div>
           ) : (
             <form onSubmit={handleResetPassword} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-navy-900 mb-1">Registered Email Address</label>
-                <input
-                  type="email"
-                  required
-                  value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="your.email@example.com"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-forest-600"
-                />
+                <label className="block font-bold text-[#263746] mb-1.5 uppercase tracking-wider text-[11px]">
+                  Registered Email Address
+                </label>
+                <div className="relative rounded-xl border border-[#D8E3DE] bg-[#EDF3F0] shadow-[inset_4px_4px_8px_#D5E2DB,inset_-4px_-4px_8px_#FFFFFF]">
+                  <input
+                    type="email"
+                    required
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="your.email@example.com"
+                    className="w-full px-3.5 py-2.5 bg-transparent text-xs text-[#263746] placeholder:text-[#718096]/60 focus:outline-none"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <Button variant="outline" size="sm" type="button" onClick={() => setResetModalOpen(false)}>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#D8E3DE]">
+                <button
+                  type="button"
+                  onClick={() => setResetModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#D8E3DE] text-[#263746] font-bold shadow-[2px_2px_5px_#CBDAD3,-2px_-2px_5px_#FFFFFF] hover:bg-[#EDF3F0] transition-all"
+                >
                   Cancel
-                </Button>
-                <Button variant="primary" size="sm" type="submit" isLoading={isResetting} leftIcon={<KeyRound className="w-3.5 h-3.5" />}>
-                  Send Recovery Link
-                </Button>
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResetting}
+                  className="px-4 py-2 rounded-xl bg-[#176B65] hover:bg-[#125650] text-white font-bold shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] flex items-center gap-1.5 transition-all"
+                >
+                  {isResetting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                  <span>Send Recovery Link</span>
+                </button>
               </div>
             </form>
           )}

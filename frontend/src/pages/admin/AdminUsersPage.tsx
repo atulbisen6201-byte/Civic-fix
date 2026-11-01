@@ -14,27 +14,32 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { IssueService } from '../../services/issues.service';
-import { User, UserRole } from '../../types';
+import { User, UserRole, Complaint, DutyStatus } from '../../types';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
+import { Pagination } from '../../components/common/Pagination';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
 import { formatDate } from '../../lib/utils';
 import { MUNICIPAL_DEPARTMENTS } from '../../lib/constants';
 
 export const AdminUsersPage: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
+  const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 8;
 
   // Edit user modal
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editRole, setEditRole] = useState<UserRole>('citizen');
   const [editDept, setEditDept] = useState('');
+  const [editDutyStatus, setEditDutyStatus] = useState<DutyStatus>('available');
   const [isUpdating, setIsUpdating] = useState(false);
 
   // Status toggle confirmation modal
@@ -54,8 +59,12 @@ export const AdminUsersPage: React.FC = () => {
   const loadUsers = async () => {
     setIsLoading(true);
     try {
-      const data = await IssueService.getUsers();
-      setUsers(data);
+      const [userData, allComplaints] = await Promise.all([
+        IssueService.getUsers(),
+        IssueService.getComplaints(),
+      ]);
+      setUsers(userData);
+      setComplaints(allComplaints);
     } catch (err) {
       console.error(err);
     } finally {
@@ -71,6 +80,7 @@ export const AdminUsersPage: React.FC = () => {
     setEditingUser(user);
     setEditRole(user.role);
     setEditDept(user.department || '');
+    setEditDutyStatus(user.duty_status || 'available');
     setEditModalOpen(true);
   };
 
@@ -82,7 +92,14 @@ export const AdminUsersPage: React.FC = () => {
       const updated = await IssueService.updateUser(editingUser.id, {
         role: editRole,
         department: editRole !== 'citizen' ? editDept : undefined,
+        duty_status: editRole === 'staff' ? editDutyStatus : undefined,
       });
+
+      await IssueService.logAuditEvent(
+        'User Profile & Role Updated',
+        `Updated role to ${editRole}${editRole !== 'citizen' ? ` and department to ${editDept}` : ''} for ${updated.name}`,
+        { id: 'admin-01', name: 'Elena Rostova', role: 'admin' }
+      );
 
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setEditModalOpen(false);
@@ -108,6 +125,12 @@ export const AdminUsersPage: React.FC = () => {
       const updated = await IssueService.updateUser(userToToggle.id, {
         status: newStatus,
       });
+
+      await IssueService.logAuditEvent(
+        newStatus === 'suspended' ? 'Account Suspended' : 'Account Reinstated',
+        `Administrative workflow ${newStatus === 'suspended' ? 'suspended' : 'reinstated'} account for ${userToToggle.name} (${userToToggle.email})`,
+        { id: 'admin-01', name: 'Elena Rostova', role: 'admin' }
+      );
 
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setToggleStatusModal(false);
@@ -158,6 +181,12 @@ export const AdminUsersPage: React.FC = () => {
     return matchesRole && matchesSearch;
   });
 
+  const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
+  const paginated = filtered.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
   if (isLoading) {
     return <LoadingSpinner fullPage message="Loading municipal personnel and citizen directory..." />;
   }
@@ -199,7 +228,10 @@ export const AdminUsersPage: React.FC = () => {
           {['all', 'citizen', 'staff', 'admin'].map((r) => (
             <button
               key={r}
-              onClick={() => setRoleFilter(r)}
+              onClick={() => {
+                setRoleFilter(r);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1.5 rounded-xl font-semibold capitalize border transition-colors whitespace-nowrap ${
                 roleFilter === r
                   ? 'bg-forest-800 text-white border-forest-800 shadow-subtle'
@@ -215,7 +247,10 @@ export const AdminUsersPage: React.FC = () => {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search by name, email, or dept..."
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
           />
@@ -232,20 +267,27 @@ export const AdminUsersPage: React.FC = () => {
                 <th className="py-3.5 px-4">User</th>
                 <th className="py-3.5 px-4">Role</th>
                 <th className="py-3.5 px-4">Department / Affiliation</th>
-                <th className="py-3.5 px-4">Contact</th>
+                <th className="py-3.5 px-4">Workload & Status</th>
                 <th className="py-3.5 px-4">Account Status</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((u) => {
+              {paginated.map((u) => {
                 const isSuspended = u.status === 'suspended';
+                const staffActiveCount = complaints.filter(
+                  (c) => c.assigned_staff_id === u.id && c.status !== 'resolved' && c.status !== 'rejected'
+                ).length;
+                const citizenTicketCount = complaints.filter(
+                  (c) => c.citizen_id === u.id || c.citizen_email === u.email
+                ).length;
 
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-4">
                       <p className="font-bold text-navy-900">{u.name}</p>
                       <p className="text-[11px] text-slate-400">{u.email}</p>
+                      {u.phone && <p className="text-[10px] text-slate-400">{u.phone}</p>}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -266,8 +308,33 @@ export const AdminUsersPage: React.FC = () => {
                     <td className="py-3.5 px-4 text-slate-700 font-medium">
                       {u.department || 'General Public Citizen'}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {u.phone || '—'}
+                    <td className="py-3.5 px-4">
+                      {u.role === 'staff' ? (
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                              u.duty_status === 'off_duty'
+                                ? 'bg-slate-100 text-slate-600'
+                                : u.duty_status === 'on_duty'
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {u.duty_status ? u.duty_status.replace('_', ' ') : 'Available'}
+                          </span>
+                          <p className="text-[11px] font-semibold text-slate-600">
+                            {staffActiveCount} active work orders
+                          </p>
+                        </div>
+                      ) : u.role === 'citizen' ? (
+                        <span className="text-[11px] text-slate-600 font-medium">
+                          {citizenTicketCount} complaints filed
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-rose-700 font-semibold">
+                          Superuser Command
+                        </span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -288,7 +355,7 @@ export const AdminUsersPage: React.FC = () => {
                           onClick={() => handleOpenEdit(u)}
                           leftIcon={<Edit2 className="w-3 h-3" />}
                         >
-                          Role
+                          Role & Dept
                         </Button>
                         <Button
                           variant="ghost"
@@ -306,6 +373,16 @@ export const AdminUsersPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Footer */}
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+          itemName="users & officers"
+        />
       </Card>
 
       {/* Edit Role & Department Modal */}
@@ -345,6 +422,21 @@ export const AdminUsersPage: React.FC = () => {
                       {dept}
                     </option>
                   ))}
+                </select>
+              </div>
+            )}
+
+            {editRole === 'staff' && (
+              <div>
+                <label className="block font-bold text-navy-900 mb-1">Officer Duty & Availability Status</label>
+                <select
+                  value={editDutyStatus}
+                  onChange={(e) => setEditDutyStatus(e.target.value as DutyStatus)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-forest-600"
+                >
+                  <option value="available">Available (Ready for Dispatch)</option>
+                  <option value="on_duty">On Duty (Active Field Operations)</option>
+                  <option value="off_duty">Off Duty / On Leave</option>
                 </select>
               </div>
             )}

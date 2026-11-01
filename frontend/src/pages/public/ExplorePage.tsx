@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Search, Filter, ThumbsUp, MapPin, Clock, PlusCircle } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { IssueService } from '../../services/issues.service';
 import { Complaint, ComplaintCategory, ComplaintStatus, ComplaintPriority } from '../../types';
 import { COMPLAINT_CATEGORIES, COMPLAINT_STATUSES } from '../../lib/constants';
@@ -12,6 +13,8 @@ import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
 import { formatDate } from '../../lib/utils';
 
 export const ExplorePage: React.FC = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialCategory = (searchParams.get('category') as ComplaintCategory) || 'all';
   const initialSearch = searchParams.get('search') || '';
@@ -50,6 +53,10 @@ export const ExplorePage: React.FC = () => {
   const handleUpvote = async (id: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!user) {
+      navigate('/login?redirect=/explore');
+      return;
+    }
     try {
       const updated = await IssueService.toggleUpvote(id);
       setComplaints((prev) => prev.map((c) => (c.id === id ? updated : c)));
