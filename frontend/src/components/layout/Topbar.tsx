@@ -55,7 +55,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title }) => {
           </button>
         )}
         {title && (
-          <h1 className="text-sm sm:text-lg font-bold text-navy-900 tracking-tight truncate max-w-[160px] xs:max-w-[220px] sm:max-w-none">
+          <h1 className="text-[16px] sm:text-[20px] font-semibold leading-7 text-[#1F2937] tracking-tight truncate max-w-[160px] xs:max-w-[220px] sm:max-w-none">
             {title}
           </h1>
         )}

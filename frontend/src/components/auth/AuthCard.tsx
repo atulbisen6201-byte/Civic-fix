@@ -159,7 +159,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
   };
 
   return (
-    <div className="min-h-[calc(100vh-5.5rem)] bg-[#E8F1EE] flex items-center justify-center px-4 py-8 sm:py-12">
+    <div className="min-h-[calc(100vh-5.5rem)] bg-transparent flex items-center justify-center px-4 py-8 sm:py-12">
       <div className="max-w-md w-full space-y-6">
         
         {/* Header with CivicFix Brand */}

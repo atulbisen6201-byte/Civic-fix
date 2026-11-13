@@ -31,57 +31,15 @@ import {
   AlertCircle,
   FolderTree
 } from 'lucide-react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
-import L from 'leaflet';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Card, CardContent } from '../../components/common/Card';
-import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
+import { StatusBadge } from '../../components/common/Badge';
 import { CATEGORY_STATS } from '../../services/mockData';
 import { IssueService } from '../../services/issues.service';
-import { Complaint, ComplaintCategory, ComplaintStatus } from '../../types';
+import { Complaint } from '../../types';
 import { formatDate } from '../../lib/utils';
-import heroImage from '../../assets/hero.jpg';
-
-// Custom Marker for Landing Map Preview
-const createLandingPin = (status: ComplaintStatus) => {
-  const colorMap: Record<ComplaintStatus, string> = {
-    reported: '#718096',
-    under_review: '#D99026',
-    pending: '#D99026',
-    assigned: '#176B65',
-    in_progress: '#176B65',
-    resolved: '#16856F',
-    reopened: '#DC5555',
-    rejected: '#DC5555',
-  };
-  const color = colorMap[status] || '#16856F';
-
-  return L.divIcon({
-    className: 'landing-map-marker',
-    html: `
-      <div style="
-        background-color: ${color};
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        border: 2px solid white;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.25);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: white;
-      ">
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4"/>
-        </svg>
-      </div>
-    `,
-    iconSize: [24, 24],
-    iconAnchor: [12, 24],
-    popupAnchor: [0, -24],
-  });
-};
+import { VideoPlayer } from '../../components/video/VideoPlayer';
 
 export const LandingPage: React.FC = () => {
   const { user } = useAuth();
@@ -130,62 +88,62 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-16 sm:space-y-20 pb-20 overflow-hidden bg-[#E8F1EE]">
+    <div className="space-y-16 sm:space-y-20 pb-20 overflow-hidden bg-transparent">
       
-      {/* 1. HERO SECTION (Split-Layout) */}
-      <section className="relative overflow-hidden bg-[#E8F1EE] border-b border-[#D8E3DE] pt-8 sm:pt-12 pb-16 sm:pb-20">
+      {/* 1. HERO SECTION (Split-Layout with Integrated Video Walkthrough) */}
+      <section id="home" className="relative overflow-hidden bg-transparent border-b border-[#D5E0E2]/80 pt-8 sm:pt-12 pb-16 sm:pb-20 scroll-mt-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-14 items-center">
             
-            {/* Left Column */}
-            <div className="lg:col-span-7 space-y-6">
+            {/* Left Column: Hero Copy & Actions */}
+            <div className="lg:col-span-6 space-y-6 sm:space-y-7">
               
               {/* Eyebrow Label */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FAF9F6] border border-[#D8E3DE] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] text-[#176B65] text-xs font-bold">
-                <Sparkles className="w-3.5 h-3.5 text-[#176B65] shrink-0" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#D5E0E2] shadow-xs text-[#295255] text-xs font-bold tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#295255] shrink-0" />
                 <span>Next-Gen Smart City Grievance & Redressal</span>
               </div>
 
               {/* Main Headline */}
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-[#263746] tracking-tight leading-[1.15]">
+              <h1 className="text-4xl sm:text-5xl lg:text-[54px] xl:text-6xl font-black text-[#162623] tracking-tight leading-[1.12]">
                 Let's Build a <br />
-                <span className="text-[#176B65]">Better City.</span>
+                <span className="text-[#295255]">Better City</span>
               </h1>
 
               {/* Description */}
-              <p className="text-sm sm:text-base lg:text-lg text-[#718096] max-w-xl leading-relaxed">
+              <p className="text-base sm:text-lg text-[#577877] max-w-xl leading-relaxed font-normal">
                 Empowering citizens to report municipal defects, track real-time resolution, and collaborate with civic authorities for cleaner, safer, and well-maintained neighborhoods.
               </p>
 
-              {/* Hero Search Bar (Neumorphic Inset) */}
+              {/* Hero Search Bar */}
               <form
                 onSubmit={handleSearchSubmit}
-                className="max-w-lg p-1.5 rounded-2xl bg-[#EDF3F0] border border-[#D8E3DE] shadow-[inset_4px_4px_8px_#D5E2DB,inset_-4px_-4px_8px_#FFFFFF] focus-within:border-[#176B65] transition-all flex items-center"
+                className="max-w-lg p-1.5 rounded-2xl bg-[#FFFFFF] border border-[#D5E0E2] shadow-sm hover:border-[#295255]/40 focus-within:border-[#295255] focus-within:ring-2 focus-within:ring-[#295255]/15 transition-all flex items-center"
               >
-                <Search className="w-4 h-4 text-[#718096] ml-3 mr-2 shrink-0" />
+                <Search className="w-4 h-4 text-[#577877] ml-3.5 mr-2 shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search by defect, street address, or ward..."
-                  className="w-full text-xs sm:text-sm text-[#263746] placeholder:text-[#718096]/60 bg-transparent focus:outline-none"
+                  className="w-full text-xs sm:text-sm text-[#162623] placeholder:text-[#577877]/60 bg-transparent focus:outline-none"
                 />
                 <button 
                   type="submit" 
-                  className="rounded-xl px-5 py-2 font-bold text-xs sm:text-sm text-white bg-[#176B65] hover:bg-[#125650] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] active:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.25)] transition-all shrink-0"
+                  className="rounded-xl px-5 py-2.5 font-bold text-xs sm:text-sm text-white bg-[#295255] hover:bg-[#1e3e40] shadow-sm active:scale-98 transition-all shrink-0 cursor-pointer"
                 >
                   Search
                 </button>
               </form>
 
               {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={handleReportClick}
-                  className="font-bold w-full sm:w-auto justify-center rounded-xl px-6 py-3.5 text-white bg-[#176B65] hover:bg-[#125650] shadow-[4px_4px_12px_#CBDAD3,-4px_-4px_12px_#FFFFFF] active:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.25)] transition-all flex items-center gap-2"
+                  className="font-bold w-full sm:w-auto justify-center rounded-xl px-6 py-3.5 text-white bg-[#295255] hover:bg-[#1e3e40] shadow-md hover:shadow-lg active:scale-98 transition-all flex items-center gap-2 cursor-pointer"
                 >
-                  <PlusCircle className="w-5 h-5 text-[#A3BDB2]" />
+                  <PlusCircle className="w-5 h-5 text-white/90" />
                   <span>Report an Issue</span>
                 </button>
 
@@ -193,149 +151,70 @@ export const LandingPage: React.FC = () => {
                   <Link to="/map" className="w-full sm:w-auto">
                     <button
                       type="button"
-                      className="font-semibold w-full justify-center rounded-xl px-5 py-3.5 bg-[#FAF9F6] text-[#263746] border border-[#D8E3DE] shadow-[4px_4px_10px_#CBDAD3,-4px_-4px_10px_#FFFFFF] hover:bg-[#EDF3F0] hover:border-[#A3BDB2] active:shadow-[inset_2px_2px_5px_#D5E2DB,inset_-2px_-2px_5px_#FFFFFF] transition-all flex items-center gap-2"
+                      className="font-semibold w-full justify-center rounded-xl px-5 py-3.5 bg-[#FFFFFF] text-[#162623] border border-[#D5E0E2] shadow-xs hover:bg-[#F0F5F7] hover:border-[#295255] hover:text-[#295255] active:scale-98 transition-all flex items-center gap-2 cursor-pointer"
                     >
-                      <MapPin className="w-5 h-5 text-[#176B65]" />
+                      <MapPin className="w-5 h-5 text-[#295255]" />
                       <span>Map</span>
                     </button>
                   </Link>
 
-                  <Link to="/explore" className="w-full sm:w-auto">
+                  <a
+                    href="#categories"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const el = document.getElementById('categories');
+                      if (el) {
+                        const navbarOffset = 90;
+                        const elementPosition = el.getBoundingClientRect().top;
+                        const offsetPosition = elementPosition + window.pageYOffset - navbarOffset;
+                        window.scrollTo({ top: Math.max(0, offsetPosition), behavior: 'smooth' });
+                        window.history.replaceState(null, '', '/#categories');
+                      }
+                    }}
+                    className="w-full sm:w-auto"
+                  >
                     <button
                       type="button"
-                      className="font-semibold w-full justify-center rounded-xl px-5 py-3.5 bg-[#FAF9F6] text-[#263746] border border-[#D8E3DE] shadow-[4px_4px_10px_#CBDAD3,-4px_-4px_10px_#FFFFFF] hover:bg-[#EDF3F0] hover:border-[#A3BDB2] active:shadow-[inset_2px_2px_5px_#D5E2DB,inset_-2px_-2px_5px_#FFFFFF] transition-all flex items-center gap-2"
+                      className="font-semibold w-full justify-center rounded-xl px-5 py-3.5 bg-[#FFFFFF] text-[#162623] border border-[#D5E0E2] shadow-xs hover:bg-[#F0F5F7] hover:border-[#295255] hover:text-[#295255] active:scale-98 transition-all flex items-center gap-2 cursor-pointer"
                     >
-                      <Compass className="w-5 h-5 text-[#176B65]" />
+                      <Compass className="w-5 h-5 text-[#295255]" />
                       <span>Browse</span>
                     </button>
-                  </Link>
+                  </a>
                 </div>
               </div>
 
               {/* Quick Trust Badges */}
-              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-[#718096] pt-2">
-                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF9F6] border border-[#D8E3DE] shadow-[2px_2px_5px_#CBDAD3,-2px_-2px_5px_#FFFFFF]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16856F]" />
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-[#162623] pt-1">
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#D5E0E2] shadow-2xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#295255]" />
                   GPS Geotagged Proof
                 </span>
-                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF9F6] border border-[#D8E3DE] shadow-[2px_2px_5px_#CBDAD3,-2px_-2px_5px_#FFFFFF]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16856F]" />
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#D5E0E2] shadow-2xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#295255]" />
                   Direct Municipal SLA Routing
                 </span>
-                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF9F6] border border-[#D8E3DE] shadow-[2px_2px_5px_#CBDAD3,-2px_-2px_5px_#FFFFFF]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16856F]" />
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#D5E0E2] shadow-2xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#295255]" />
                   Verified Completion Evidence
                 </span>
               </div>
             </div>
 
-            {/* Right Column: Visual Composition with City Image, Live Status Cards */}
-            <div className="lg:col-span-5 relative">
-              <div className="relative rounded-3xl overflow-hidden border border-[#D8E3DE] bg-[#FAF9F6] shadow-[8px_8px_20px_#CBDAD3,-8px_-8px_20px_#FFFFFF]">
-                
-                {/* Hero Visual Imagery */}
-                <div className="relative h-72 sm:h-80 w-full overflow-hidden bg-[#EDF3F0]">
-                  <img
-                    src={heroImage}
-                    alt="Smart city urban landscape"
-                    className="w-full h-full object-cover"
-                  />
-                  {/* Subtle Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#263746]/85 via-[#263746]/25 to-transparent" />
-                  
-                  {/* Overlay Title */}
-                  <div className="absolute bottom-4 left-4 right-4 text-white">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#16856F] animate-ping" />
-                      <span className="text-[11px] uppercase tracking-wider font-extrabold text-[#A3BDB2]">
-                        Live Central Municipal Dispatch
-                      </span>
-                    </div>
-                    <h3 className="font-extrabold text-lg leading-tight text-[#FAF9F6]">
-                      Metro Command & Ward Control Grid
-                    </h3>
-                  </div>
-                </div>
-
-                {/* Floating Complaint Status Cards */}
-                <div className="p-4 sm:p-5 space-y-3 bg-[#FAF9F6]">
-                  
-                  {/* Card 1: Pothole in progress */}
-                  <div className="p-3 rounded-2xl border border-[#D8E3DE] bg-[#FAF9F6] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3">
-                    <div className="space-y-0.5 truncate">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] font-extrabold text-[#176B65] bg-[#EDF3F0] px-2 py-0.5 rounded-md border border-[#D8E3DE]">
-                          CF-2025-101
-                        </span>
-                        <StatusBadge status="in_progress" className="text-[10px] px-2 py-0.5" />
-                      </div>
-                      <p className="font-bold text-xs text-[#263746] truncate">
-                        Pothole Cluster Repaving
-                      </p>
-                      <p className="text-[10px] text-[#718096]">Outer Ring Road • Ward 24</p>
-                    </div>
-                    <span className="text-[11px] font-bold text-[#176B65] bg-[#EDF3F0] border border-[#D8E3DE] px-2.5 py-1 rounded-lg shrink-0">
-                      PWD Team Dispatched
-                    </span>
-                  </div>
-
-                  {/* Card 2: Ruptured pipeline resolved */}
-                  <div className="p-3 rounded-2xl border border-[#D8E3DE] bg-[#FAF9F6] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3">
-                    <div className="space-y-0.5 truncate">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] font-extrabold text-[#176B65] bg-[#EDF3F0] px-2 py-0.5 rounded-md border border-[#D8E3DE]">
-                          CF-2025-103
-                        </span>
-                        <StatusBadge status="resolved" className="text-[10px] px-2 py-0.5" />
-                      </div>
-                      <p className="font-bold text-xs text-[#263746] truncate">
-                        Main Water Pipeline Rupture Fixed
-                      </p>
-                      <p className="text-[10px] text-[#718096]">Green Glen Layout • Ward 08</p>
-                    </div>
-                    <span className="text-[11px] font-bold text-[#16856F] bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#16856F]" /> Verified
-                    </span>
-                  </div>
-
-                  {/* Card 3: Streetlight outage */}
-                  <div className="p-3 rounded-2xl border border-[#D8E3DE] bg-[#FAF9F6] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3">
-                    <div className="space-y-0.5 truncate">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] font-extrabold text-[#176B65] bg-[#EDF3F0] px-2 py-0.5 rounded-md border border-[#D8E3DE]">
-                          CF-2025-105
-                        </span>
-                        <StatusBadge status="pending" className="text-[10px] px-2 py-0.5" />
-                      </div>
-                      <p className="font-bold text-xs text-[#263746] truncate">
-                        6 Streetlights Non-Operational
-                      </p>
-                      <p className="text-[10px] text-[#718096]">Indira Nagar • Ward 31</p>
-                    </div>
-                    <span className="text-[11px] font-bold text-[#D99026] bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg shrink-0">
-                      Triage Queue
-                    </span>
-                  </div>
-
-                </div>
-
-                {/* Footer strip of the card */}
-                <div className="px-5 py-3 border-t border-[#D8E3DE] bg-[#EDF3F0] flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 text-[#263746] font-bold">
-                    <MapPin className="w-4 h-4 text-[#176B65]" />
-                    <span>Real-time GIS Ward Tracking</span>
-                  </div>
-                  <Link to="/map" className="font-bold text-[#176B65] hover:text-[#125650] flex items-center gap-1">
-                    Open Map →
-                  </Link>
-                </div>
-              </div>
+            {/* Right Column: Prominent 16:9 Hero Video Player */}
+            <div className="lg:col-span-6 relative w-full flex items-center justify-center lg:self-start lg:mt-[58px]">
+              <VideoPlayer 
+                src="/assets/demo.mp4" 
+                embedded={true} 
+                title="CivicFix Operations Tour" 
+                className="w-full aspect-video lg:aspect-auto lg:h-[385px]"
+              />
             </div>
 
           </div>
 
           {/* Statistics Row (Neumorphic Elevated Cards) */}
-          <div className="mt-14 pt-8 border-t border-[#D8E3DE]">
+          <div id="explore" className="mt-14 pt-8 border-t border-[#D8E3DE] scroll-mt-24">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-bold uppercase tracking-wider text-[#718096]">
                 Citywide Grievance Redressal Metrics
@@ -440,100 +319,6 @@ export const LandingPage: React.FC = () => {
               </Link>
             );
           })}
-        </div>
-      </section>
-
-      {/* 4. INTERACTIVE CITY MAP PREVIEW SECTION */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-[#D8E3DE] bg-[#FAF9F6] shadow-[8px_8px_20px_#CBDAD3,-8px_-8px_20px_#FFFFFF] p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF3F0] border border-[#D8E3DE] text-[#176B65] text-xs font-bold uppercase tracking-wider mb-1">
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Live GIS Incident Feed</span>
-              </div>
-              <h2 className="text-2xl font-black text-[#263746] tracking-tight">
-                Interactive City Incident Map Preview
-              </h2>
-              <p className="text-xs sm:text-sm text-[#718096] mt-1">
-                Explore real-time geo-pinned complaints, repair zones, and resolved infrastructure projects across city sectors.
-              </p>
-            </div>
-            
-            <div className="flex items-center gap-2">
-              <Link to="/map">
-                <button
-                  type="button"
-                  className="font-bold text-xs px-4 py-2 rounded-xl text-white bg-[#176B65] hover:bg-[#125650] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] active:shadow-[inset_2px_2px_4px_rgba(0,0,0,0.25)] transition-all flex items-center gap-1.5"
-                >
-                  <span>Open Full Interactive Map</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Map Preview Container */}
-          <div className="h-80 sm:h-96 w-full rounded-2xl overflow-hidden border border-[#D8E3DE] relative shadow-[inset_2px_2px_5px_#D5E2DB,inset_-2px_-2px_5px_#FFFFFF]">
-            <MapContainer
-              center={[28.618, 77.215]}
-              zoom={13}
-              scrollWheelZoom={false}
-              dragging={!L.Browser.mobile}
-              className="h-full w-full"
-            >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              {complaints.map((item) => (
-                <Marker
-                  key={item.id}
-                  position={[item.location.lat, item.location.lng]}
-                  icon={createLandingPin(item.status)}
-                >
-                  <Popup>
-                    <div className="p-1 space-y-1.5 max-w-[200px]">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-[10px] font-bold text-[#176B65]">
-                          {item.ticket_number}
-                        </span>
-                        <StatusBadge status={item.status} className="text-[9px] px-1.5 py-0.5" />
-                      </div>
-                      <p className="font-bold text-xs text-[#263746] line-clamp-1">
-                        {item.title}
-                      </p>
-                      <p className="text-[10px] text-[#718096] truncate">
-                        {item.location.address}
-                      </p>
-                      <Link
-                        to={`/issues/${item.id}`}
-                        className="text-[11px] font-bold text-[#176B65] hover:underline inline-block pt-1"
-                      >
-                        View Full Details →
-                      </Link>
-                    </div>
-                  </Popup>
-                </Marker>
-              ))}
-            </MapContainer>
-
-            {/* Map Status Legend Floating Pill */}
-            <div className="absolute bottom-4 left-4 z-20 bg-[#FAF9F6] border border-[#D8E3DE] px-3.5 py-2 rounded-xl shadow-[4px_4px_10px_#CBDAD3,-4px_-4px_10px_#FFFFFF] flex items-center gap-3 text-xs font-semibold text-[#263746]">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#D99026]" />
-                <span>Pending</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#176B65]" />
-                <span>In Progress</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#16856F]" />
-                <span>Resolved</span>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -759,6 +544,7 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </section>
+
 
       {/* 7. COMMUNITY IMPACT STATISTICS */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

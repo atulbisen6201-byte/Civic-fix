@@ -1,5 +1,6 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 // Layouts
 import { PublicLayout } from '../layouts/PublicLayout';
@@ -43,15 +44,47 @@ import { StaffIssueDetailPage } from '../pages/staff/StaffIssueDetailPage';
 import { StaffProfilePage } from '../pages/staff/StaffProfilePage';
 import { StaffNotificationsPage } from '../pages/staff/StaffNotificationsPage';
 
+// Redirect helpers: Ensure authenticated citizens always stay inside the Citizen Portal
+const CitizenPublicRedirect: React.FC<{ to: string; children: React.ReactElement }> = ({ to, children }) => {
+  const { user, isAuthenticated } = useAuth();
+  if (isAuthenticated && user?.role === 'citizen') {
+    return <Navigate to={to} replace />;
+  }
+  return children;
+};
+
+const CitizenIssueRedirect: React.FC = () => {
+  const { user, isAuthenticated } = useAuth();
+  const { id } = useParams<{ id: string }>();
+  if (isAuthenticated && user?.role === 'citizen' && id) {
+    return <Navigate to={`/citizen/issues/${id}`} replace />;
+  }
+  return <IssueDetailPage />;
+};
+
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
       {/* Public Routes with PublicLayout */}
       <Route element={<PublicLayout />}>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/explore" element={<ExplorePage />} />
-        <Route path="/map" element={<MapPage />} />
-        <Route path="/issues/:id" element={<IssueDetailPage />} />
+        <Route 
+          path="/explore" 
+          element={
+            <CitizenPublicRedirect to="/citizen/explore">
+              <ExplorePage />
+            </CitizenPublicRedirect>
+          } 
+        />
+        <Route 
+          path="/map" 
+          element={
+            <CitizenPublicRedirect to="/citizen/map">
+              <MapPage />
+            </CitizenPublicRedirect>
+          } 
+        />
+        <Route path="/issues/:id" element={<CitizenIssueRedirect />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/report" element={<Navigate to="/citizen/report" replace />} />
@@ -69,6 +102,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="profile" element={<CitizenProfilePage />} />
           <Route path="explore" element={<ExplorePage />} />
           <Route path="map" element={<MapPage />} />
+          <Route path="issues/:id" element={<IssueDetailPage />} />
         </Route>
       </Route>
 

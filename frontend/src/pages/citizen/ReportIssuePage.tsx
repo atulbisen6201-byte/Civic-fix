@@ -102,6 +102,10 @@ export const ReportIssuePage: React.FC = () => {
   const [duplicateWarning, setDuplicateWarning] = useState<Complaint[]>([]);
   const [upvotedDuplicateIds, setUpvotedDuplicateIds] = useState<Record<string, boolean>>({});
 
+  // Submission
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmedComplaint, setConfirmedComplaint] = useState<Complaint | null>(null);
+
   const handleUpvoteDuplicate = async (comp: Complaint) => {
     try {
       await IssueService.toggleUpvote(comp.id);

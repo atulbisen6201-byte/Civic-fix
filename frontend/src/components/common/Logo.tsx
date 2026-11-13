@@ -42,17 +42,16 @@ export const Logo: React.FC<LogoProps> = ({
     <div className={`inline-flex items-center ${currentSize.gap} group select-none ${className}`}>
       {/* Brand Icon Squircle */}
       <div
-        className={`${currentSize.container} bg-[#14532d] flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:scale-105`}
-        style={{ backgroundColor: '#136336' }}
+        className={`${currentSize.container} bg-[#295255] flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:scale-105`}
       >
-        <ShieldCheck className={`${currentSize.icon} text-[#4ade80] stroke-[2.2]`} />
+        <ShieldCheck className={`${currentSize.icon} text-[#ffffff] stroke-[2.2]`} />
       </div>
 
       {/* Brand Wordmark */}
       {showText && (
         <span className={`${currentSize.text} font-extrabold tracking-tight leading-none`}>
-          <span className="text-[#0f172a]">Civic</span>
-          <span className="text-[#15803d]">Fix</span>
+          <span className="text-navy-800">Civic</span>
+          <span className="text-navy-600">Fix</span>
         </span>
       )}
     </div>

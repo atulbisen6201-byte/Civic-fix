@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { Search, Filter, ThumbsUp, MapPin, Clock, PlusCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { IssueService } from '../../services/issues.service';
@@ -15,6 +15,8 @@ import { formatDate } from '../../lib/utils';
 export const ExplorePage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isCitizenPortal = location.pathname.startsWith('/citizen');
   const [searchParams, setSearchParams] = useSearchParams();
   const initialCategory = (searchParams.get('category') as ComplaintCategory) || 'all';
   const initialSearch = searchParams.get('search') || '';
@@ -182,7 +184,7 @@ export const ExplorePage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {complaints.map((item) => (
             <Card key={item.id} hoverEffect className="flex flex-col justify-between overflow-hidden">
-              <Link to={`/issues/${item.id}`} className="block">
+              <Link to={isCitizenPortal ? `/citizen/issues/${item.id}` : `/issues/${item.id}`} className="block">
                 <div className="h-44 w-full bg-slate-100 relative overflow-hidden">
                   <img
                     src={item.image_url || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=600&q=80'}
@@ -240,7 +242,7 @@ export const ExplorePage: React.FC = () => {
                 </button>
 
                 <Link
-                  to={`/issues/${item.id}`}
+                  to={isCitizenPortal ? `/citizen/issues/${item.id}` : `/issues/${item.id}`}
                   className="text-xs font-bold text-forest-800 hover:text-forest-900"
                 >
                   View Timeline →

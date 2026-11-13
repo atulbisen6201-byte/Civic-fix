@@ -5,7 +5,7 @@ import { IssueService } from '../../services/issues.service';
 import { Complaint, ComplaintStatus } from '../../types';
 import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { MapPin, Navigation, Eye, CheckCircle2, Search, X } from 'lucide-react';
 import { COMPLAINT_CATEGORIES } from '../../lib/constants';
 
@@ -52,6 +52,8 @@ const createCustomIcon = (status: ComplaintStatus) => {
 };
 
 export const MapPage: React.FC = () => {
+  const location = useLocation();
+  const isCitizenPortal = location.pathname.startsWith('/citizen');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -87,7 +89,7 @@ export const MapPage: React.FC = () => {
   }
 
   return (
-    <div className="relative h-[calc(100vh-4rem)] w-full flex flex-col md:flex-row overflow-hidden">
+    <div className={`relative w-full flex flex-col md:flex-row overflow-hidden ${isCitizenPortal ? 'h-[calc(100vh-10rem)] min-h-[520px] rounded-2xl border border-slate-200/90 shadow-subtle' : 'h-[calc(100vh-4rem)]'}`}>
       {/* Mobile View Switcher Tab Bar */}
       <div className="md:hidden flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 z-30 shrink-0">
         <div className="flex items-center gap-2">
@@ -224,7 +226,7 @@ export const MapPage: React.FC = () => {
                 </div>
               )}
 
-              <Link to={`/issues/${selectedIssue.id}`} className="block pt-1">
+              <Link to={isCitizenPortal ? `/citizen/issues/${selectedIssue.id}` : `/issues/${selectedIssue.id}`} className="block pt-1">
                 <button className="w-full py-2 bg-forest-800 hover:bg-forest-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
                   <Eye className="w-3.5 h-3.5" /> View Redressal Details
                 </button>
@@ -300,7 +302,7 @@ export const MapPage: React.FC = () => {
                     {item.location.address}
                   </p>
                   <Link
-                    to={`/issues/${item.id}`}
+                    to={isCitizenPortal ? `/citizen/issues/${item.id}` : `/issues/${item.id}`}
                     className="inline-block text-xs font-bold text-forest-800 hover:underline pt-1"
                   >
                     View Complaint Timeline →
@@ -340,7 +342,7 @@ export const MapPage: React.FC = () => {
                 Tap marker for info
               </span>
               <Link
-                to={`/issues/${selectedIssue.id}`}
+                to={isCitizenPortal ? `/citizen/issues/${selectedIssue.id}` : `/issues/${selectedIssue.id}`}
                 className="text-xs font-bold text-forest-800 hover:underline flex items-center gap-1"
               >
                 View Details →

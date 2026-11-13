@@ -19,19 +19,19 @@ export const Navbar: React.FC = () => {
   const isProgrammaticScrollRef = useRef(false);
 
   const navLinks = [
-    { label: 'Home', path: '/', isAnchor: false },
-    { label: 'Explore', path: '/explore', isAnchor: false },
+    { label: 'Home', path: '/#home', isAnchor: true },
+    { label: 'Explore', path: '/#explore', isAnchor: true },
     { label: 'How It Works', path: '/#how-it-works', isAnchor: true },
     { label: 'Categories', path: '/#categories', isAnchor: true },
     { label: 'About Us', path: '/#about', isAnchor: true },
   ];
 
   const getInitialActive = () => {
-    if (location.pathname === '/explore' || location.pathname.startsWith('/explore')) return 'Explore';
     if (location.pathname === '/') {
+      if (location.hash === '#about') return 'About Us';
+      if (location.hash === '#categories') return 'Categories';
       if (location.hash === '#how-it-works') return 'How It Works';
-      else if (location.hash === '#categories') return 'Categories';
-      else if (location.hash === '#about') return 'About Us';
+      if (location.hash === '#explore') return 'Explore';
       return 'Home';
     }
     return '';
@@ -41,13 +41,12 @@ export const Navbar: React.FC = () => {
 
   // Sync active nav item with route and hash
   useEffect(() => {
-    if (location.pathname === '/explore' || location.pathname.startsWith('/explore')) {
-      setActiveNav('Explore');
-    } else if (location.pathname === '/') {
-      if (location.hash === '#how-it-works') setActiveNav('How It Works');
+    if (location.pathname === '/') {
+      if (location.hash === '#about') setActiveNav('About Us');
       else if (location.hash === '#categories') setActiveNav('Categories');
-      else if (location.hash === '#about') setActiveNav('About Us');
-      else if (!location.hash) setActiveNav('Home');
+      else if (location.hash === '#how-it-works') setActiveNav('How It Works');
+      else if (location.hash === '#explore') setActiveNav('Explore');
+      else if (location.hash === '#home' || !location.hash) setActiveNav('Home');
     } else {
       setActiveNav('');
     }
@@ -92,13 +91,14 @@ export const Navbar: React.FC = () => {
           { id: 'about', label: 'About Us' },
           { id: 'how-it-works', label: 'How It Works' },
           { id: 'categories', label: 'Categories' },
+          { id: 'explore', label: 'Explore' },
         ];
 
         for (const section of sections) {
           const el = document.getElementById(section.id);
           if (el) {
             const rect = el.getBoundingClientRect();
-            if (rect.top <= 180 && rect.bottom >= 80) {
+            if (rect.top <= 200 && rect.bottom >= 80) {
               setActiveNav(section.label);
               return;
             }
@@ -114,6 +114,17 @@ export const Navbar: React.FC = () => {
   const scrollToAnchor = (anchorId: string) => {
     isProgrammaticScrollRef.current = true;
     setIsVisible(true);
+    if (anchorId === 'home') {
+      window.scrollTo({
+        top: 0,
+        behavior: 'smooth',
+      });
+      window.history.replaceState(null, '', '/');
+      setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 800);
+      return;
+    }
     const elem = document.getElementById(anchorId);
     if (elem) {
       const navbarOffset = 90;
@@ -145,11 +156,7 @@ export const Navbar: React.FC = () => {
     } else {
       if (link.path === '/') {
         if (location.pathname === '/') {
-          isProgrammaticScrollRef.current = true;
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          setTimeout(() => {
-            isProgrammaticScrollRef.current = false;
-          }, 800);
+          scrollToAnchor('home');
         } else {
           navigate('/');
         }
@@ -186,7 +193,7 @@ export const Navbar: React.FC = () => {
           </div>
 
           {/* Center Column: Desktop Navigation Links (Clean Coated Cylindrical Pills) */}
-          <nav className="hidden md:flex items-center justify-center gap-1.5">
+          <nav aria-label="Primary Navigation" className="hidden md:flex items-center justify-center gap-1.5">
             {navLinks.map((link) => {
               const active = activeNav === link.label;
               const linkClasses = `px-3.5 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-all duration-200 ${

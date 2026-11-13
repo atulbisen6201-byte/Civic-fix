@@ -8,7 +8,7 @@ export const AdminLayout: React.FC = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex bg-surface-soft text-navy-900">
+    <div className="min-h-screen flex bg-transparent text-navy-900">
       {/* Desktop Sidebar */}
       <div className="hidden lg:block shrink-0 h-screen sticky top-0">
         <Sidebar role="admin" />

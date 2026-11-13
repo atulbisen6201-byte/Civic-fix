@@ -144,7 +144,7 @@ export const CitizenComplaintDetailPage: React.FC = () => {
           <Link to="/citizen/complaints">
             <Button variant="primary">My Complaints</Button>
           </Link>
-          <Link to="/explore">
+          <Link to="/citizen/explore">
             <Button variant="outline">Browse Public Feed</Button>
           </Link>
         </div>

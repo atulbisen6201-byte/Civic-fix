@@ -8,40 +8,50 @@ export default {
     extend: {
       colors: {
         forest: {
-          50: '#f0fdf4',
-          100: '#dcfce7',
-          200: '#bbf7d0',
-          300: '#86efac',
-          400: '#4ade80',
-          500: '#22c55e',
-          600: '#16a34a',
-          700: '#15803d',
-          800: '#166534', // Brand Primary
-          900: '#14532d',
-          950: '#052e16',
+          50: '#f0f5f7',
+          100: '#dce7ea',
+          200: '#b9cfd4',
+          300: '#92b4bc',
+          400: '#6f959c',
+          500: '#577877', // Secondary Accent Muted Teal
+          600: '#416669',
+          700: '#335c5f',
+          800: '#295255', // Brand Primary Deep Teal
+          900: '#1e3e40',
+          950: '#112324',
         },
         navy: {
-          50: '#f8fafc',
-          100: '#f1f5f9',
-          200: '#e2e8f0',
-          300: '#cbd5e1',
-          400: '#94a3b8',
-          500: '#64748b',
-          600: '#475569',
-          700: '#334155',
-          800: '#1e293b',
-          900: '#0f172a', // Primary Typography
-          950: '#020617',
+          50: '#f0f5f7',
+          100: '#e2ebed',
+          200: '#c5d7db',
+          300: '#a2bec4',
+          400: '#7e9fa6',
+          500: '#577877',
+          600: '#3d5958',
+          700: '#2b4240',
+          800: '#1f3330',
+          900: '#162623', // Primary Typography
+          950: '#0c1715',
+        },
+        teal: {
+          DEFAULT: '#295255',
+          primary: '#295255',
+          accent: '#577877',
+          muted: '#577877',
+          light: '#F0F5F7',
+          dark: '#162623',
         },
         surface: {
-          DEFAULT: '#e6f4eb',
-          soft: '#e6f4eb',
-          muted: '#d8ecde',
-          lightGreen: '#e6f4eb',
+          DEFAULT: '#ffffff', // White for cards
+          card: '#ffffff',
+          soft: '#F0F5F7',    // Light background for page surfaces
+          muted: '#E6EFF2',
+          lightGreen: '#f0f5f7',
         }
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        inter: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
         'subtle': '0 1px 2px 0 rgba(15, 23, 42, 0.05)',

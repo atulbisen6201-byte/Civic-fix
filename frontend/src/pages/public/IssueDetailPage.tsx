@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import { 
   ArrowLeft, 
   MapPin, 
@@ -23,6 +23,8 @@ import { formatDate, formatDateTime } from '../../lib/utils';
 
 export const IssueDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const isCitizenPortal = location.pathname.startsWith('/citizen');
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -60,7 +62,7 @@ export const IssueDetailPage: React.FC = () => {
           message="The requested complaint ID does not exist or may have been archived."
         />
         <div className="text-center mt-6">
-          <Link to="/explore">
+          <Link to={isCitizenPortal ? "/citizen/explore" : "/explore"}>
             <Button variant="outline">Back to Explore Complaints</Button>
           </Link>
         </div>
@@ -73,7 +75,7 @@ export const IssueDetailPage: React.FC = () => {
       {/* Back button and breadcrumb */}
       <div className="flex items-center justify-between">
         <Link
-          to="/explore"
+          to={isCitizenPortal ? "/citizen/explore" : "/explore"}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-navy-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />

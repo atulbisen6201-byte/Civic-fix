@@ -217,40 +217,40 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="border-t border-slate-300/80 bg-surface text-navy-900 mt-auto selection:bg-forest-100">
+    <footer className="border-t border-slate-300/80 bg-transparent text-navy-900 mt-auto selection:bg-forest-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
           
           {/* Column 1 — Brand */}
           <div className="md:col-span-1 space-y-3.5">
             <Logo size="md" />
-            <p className="text-xs text-forest-800 font-bold tracking-tight">
+            <p className="text-xs text-navy-800 font-bold tracking-tight">
               Report It. Track It. Fix It.
             </p>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-navy-800 leading-relaxed">
               Making civic issue reporting simpler, more transparent, and accessible for everyone.
             </p>
-            <div className="inline-flex items-center gap-2 text-[11px] font-semibold text-forest-800 bg-forest-100/70 px-3 py-1.5 rounded-xl border border-forest-200/80 shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-forest-700 shrink-0" />
+            <div className="inline-flex items-center gap-2 text-[11px] font-semibold text-navy-800 bg-forest-100/70 px-3 py-1.5 rounded-xl border border-navy-200 shadow-2xs">
+              <Sparkles className="w-3.5 h-3.5 text-navy-900 shrink-0" />
               <span>Built for Smarter Cities</span>
             </div>
           </div>
 
           {/* Column 2 — Quick Links */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-forest-900 mb-3.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-navy-900 mb-3.5">
               Quick Links
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-600 font-medium">
+            <ul className="space-y-2.5 text-xs text-navy-700 font-medium">
               <li>
-                <Link to="/" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
+                <a href="/#home" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
                   Home
-                </Link>
+                </a>
               </li>
               <li>
-                <Link to="/explore" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
+                <a href="/#explore" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
                   Explore Issues
-                </Link>
+                </a>
               </li>
               <li>
                 <a href="/#how-it-works" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
@@ -277,10 +277,10 @@ export const Footer: React.FC = () => {
 
           {/* Column 3 — Platform */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-forest-900 mb-3.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-navy-900 mb-3.5">
               Platform
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-600 font-medium">
+            <ul className="space-y-2.5 text-xs text-navy-700 font-medium">
               <li>
                 <Link to="/citizen/report" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
                   Report an Issue
@@ -311,13 +311,13 @@ export const Footer: React.FC = () => {
 
           {/* Column 4 — Contact Us */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-forest-900">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-navy-900">
               Contact Us
             </h4>
-            <div className="p-4 rounded-2xl bg-forest-50/90 border border-forest-200/80 space-y-3 shadow-2xs">
+            <div className="p-4 rounded-2xl bg-forest-50/90 border border-navy-300 space-y-3 shadow-2xs">
               <div>
-                <h5 className="text-xs sm:text-sm font-bold text-navy-900 flex items-center gap-1.5">
-                  <HelpCircle className="w-4 h-4 text-forest-700 shrink-0" />
+                <h5 className="text-xs sm:text-sm font-bold text-navy-700 flex items-center gap-1.5">
+                  <HelpCircle className="w-4 h-4 text-navy-700 shrink-0" />
                   <span>Need Assistance?</span>
                 </h5>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
@@ -339,13 +339,14 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Bottom Footer Bar */}
-        <div className="pt-8 border-t border-slate-300/70 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+        <div className="pt-8 border-t border-slate-300/70 flex flex-col sm:flex-row items-center justify-between text-xs font-medium text-navy-900 gap-4">
           <p>© 2026 CivicFix. All rights reserved.</p>
-          <div className="flex items-center gap-4 text-slate-600 font-medium">
+          <div className="flex items-center gap-4 text-navy-800 font-medium">
+             <span>•</span>
             <button
               type="button"
               onClick={() => setInfoModalTitle('Privacy Policy')}
-              className="hover:text-forest-800 transition-colors cursor-pointer"
+              className="hover:text-navy-600 transition-colors cursor-pointer"
             >
               Privacy Policy
             </button>
@@ -353,7 +354,7 @@ export const Footer: React.FC = () => {
             <button
               type="button"
               onClick={() => setInfoModalTitle('Citizen Charter')}
-              className="hover:text-forest-800 transition-colors cursor-pointer"
+              className="hover:text-navy-600 transition-colors cursor-pointer"
             >
               Citizen Charter
             </button>
@@ -361,7 +362,7 @@ export const Footer: React.FC = () => {
             <button
               type="button"
               onClick={() => setInfoModalTitle('Accessibility')}
-              className="hover:text-forest-800 transition-colors cursor-pointer"
+              className="hover:text-navy-600 transition-colors cursor-pointer"
             >
               Accessibility
             </button>
@@ -382,11 +383,13 @@ export const Footer: React.FC = () => {
             : 'Fill in your details and civic concern. Our municipal routing team will log and follow up.'
         }
         maxWidth="2xl"
+        className="max-w-[672px]"
+        bodyClassName={submittedComplaint ? "p-6 overflow-y-auto flex-1 min-h-0" : "p-0 flex flex-col flex-1 min-h-0 overflow-hidden"}
       >
         {submittedComplaint ? (
           /* Submission Success View */
           <div className="text-center py-4 space-y-5 animate-in zoom-in-95">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto shadow-subtle">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-100 border border-navy-300 text-emerald-700 flex items-center justify-center mx-auto shadow-subtle">
               <CheckCircle2 className="w-8 h-8" />
             </div>
 
@@ -434,128 +437,131 @@ export const Footer: React.FC = () => {
             </div>
           </div>
         ) : (
-          /* Contact & Issue Form */
-          <form onSubmit={handleSubmit} className="space-y-4 pt-1 max-h-[75vh] overflow-y-auto pr-1">
+          /* Contact & Issue Form with proper flex-column, scrollable body, and fixed footer */
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             {submitError && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
+              <div className="mx-6 mt-4 p-3.5 rounded-xl bg-rose-50 border border-navy-300 text-rose-800 text-xs flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <span className="leading-relaxed font-medium">{submitError}</span>
               </div>
             )}
 
-            {/* Desktop Row 1: Full Name & Email */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Independently Scrollable Form Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
+              {/* Desktop Row 1: Full Name & Email */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Full Name"
+                  placeholder="e.g. Aarav Sharma"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  error={errors.fullName}
+                  required
+                />
+
+                <Input
+                  label="Email Address"
+                  type="email"
+                  placeholder="e.g. aarav@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  error={errors.email}
+                  required
+                />
+              </div>
+
+              {/* Desktop Row 2: Issue Category & Location */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Select
+                  label="Issue Category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  options={CONTACT_CATEGORY_OPTIONS}
+                  error={errors.category}
+                  required
+                />
+
+                <Input
+                  label="Location / Area"
+                  placeholder="e.g. MG Road, Near Metro Pillar 14"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  error={errors.location}
+                  required
+                />
+              </div>
+
+              {/* Row 3: Issue Title */}
               <Input
-                label="Full Name"
-                placeholder="e.g. Aarav Sharma"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                error={errors.fullName}
+                label="Issue Title"
+                placeholder="e.g. Broken water pipe flooding sidewalk"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                error={errors.title}
                 required
               />
 
-              <Input
-                label="Email Address"
-                type="email"
-                placeholder="e.g. aarav@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                error={errors.email}
-                required
-              />
-            </div>
-
-            {/* Desktop Row 2: Issue Category & Location */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Select
-                label="Issue Category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                options={CONTACT_CATEGORY_OPTIONS}
-                error={errors.category}
+              {/* Row 4: Issue Description */}
+              <Textarea
+                label="Issue Description"
+                rows={3}
+                placeholder="Describe what you observed, potential hazards, and how long the issue has persisted..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                error={errors.description}
                 required
               />
 
-              <Input
-                label="Location / Area"
-                placeholder="e.g. MG Road, Near Metro Pillar 14"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                error={errors.location}
-                required
-              />
-            </div>
-
-            {/* Row 3: Issue Title */}
-            <Input
-              label="Issue Title"
-              placeholder="e.g. Broken water pipe flooding sidewalk"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              error={errors.title}
-              required
-            />
-
-            {/* Row 4: Issue Description */}
-            <Textarea
-              label="Issue Description"
-              rows={3}
-              placeholder="Describe what you observed, potential hazards, and how long the issue has persisted..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              error={errors.description}
-              required
-            />
-
-            {/* Row 5: Photo Attachment (Optional) */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-navy-800">
-                Photo Attachment <span className="text-slate-400 font-normal">(Optional — JPG, PNG, WEBP max 10MB)</span>
-              </label>
-
-              {attachmentPreview ? (
-                <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-300 bg-white/80">
-                  <img
-                    src={attachmentPreview}
-                    alt="Upload preview"
-                    className="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-navy-900 truncate">
-                      {attachment?.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {attachment?.size ? `${(attachment.size / 1024).toFixed(1)} KB` : ''}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRemoveAttachment}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                    title="Remove attachment"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                <label className="flex items-center justify-center gap-2 p-3.5 border border-dashed border-slate-300 rounded-xl hover:border-forest-600 hover:bg-forest-50/50 transition-colors cursor-pointer text-xs text-slate-600 font-medium">
-                  <Upload className="w-4 h-4 text-forest-700" />
-                  <span>Click to select an image from your device</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
+              {/* Row 5: Photo Attachment (Optional) */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-navy-800">
+                  Photo Attachment <span className="text-navy-600 font-normal">(Optional — JPG, PNG, WEBP max 10MB)</span>
                 </label>
-              )}
-              {errors.attachment && (
-                <p className="text-xs text-rose-600 font-medium mt-1">{errors.attachment}</p>
-              )}
+
+                {attachmentPreview ? (
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-300 bg-white/80">
+                    <img
+                      src={attachmentPreview}
+                      alt="Upload preview"
+                      className="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-navy-900 truncate">
+                        {attachment?.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {attachment?.size ? `${(attachment.size / 1024).toFixed(1)} KB` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveAttachment}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                      title="Remove attachment"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-center gap-2 p-3.5 border border-dashed border-navy-400 rounded-xl hover:border-forest-600 hover:bg-forest-50/50 transition-colors cursor-pointer text-xs text-slate-600 font-medium">
+                    <Upload className="w-4 h-4 text-navy-800" />
+                    <span>Click to select an image from your device</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+                {errors.attachment && (
+                  <p className="text-xs text-rose-600 font-medium mt-1">{errors.attachment}</p>
+                )}
+              </div>
             </div>
 
-            {/* Row 6: Modal Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+            {/* Row 6: Permanently Visible Fixed Footer */}
+            <div className="shrink-0 px-6 py-4 border-t border-[#E5E7E8] bg-white flex items-center justify-end gap-3">
               <Button
                 type="button"
                 variant="ghost"

@@ -8,8 +8,10 @@ export interface ModalProps {
   title?: React.ReactNode;
   description?: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
   className?: string;
+  bodyClassName?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -18,8 +20,10 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   description,
   children,
+  footer,
   maxWidth = 'md',
   className,
+  bodyClassName,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -42,7 +46,7 @@ export const Modal: React.FC<ModalProps> = ({
     md: 'max-w-md',
     lg: 'max-w-lg',
     xl: 'max-w-xl',
-    '2xl': 'max-w-2xl',
+    '2xl': 'max-w-[672px]',
     '3xl': 'max-w-3xl',
   };
 
@@ -58,15 +62,16 @@ export const Modal: React.FC<ModalProps> = ({
       {/* Modal Dialog Box */}
       <div
         className={cn(
-          'relative w-full rounded-2xl bg-white shadow-2xl border border-slate-200 z-10 overflow-hidden transform transition-all duration-200 animate-in zoom-in-95',
+          'relative w-full max-h-[90vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-[#E5E7E8] z-10 overflow-hidden transform transition-all duration-200 animate-in zoom-in-95',
           maxWidths[maxWidth],
           className
         )}
         role="dialog"
         aria-modal="true"
       >
+        {/* Fixed Non-Scrollable Header */}
         {(title || description) && (
-          <div className="flex items-start justify-between p-6 pb-4 border-b border-slate-100">
+          <div className="shrink-0 flex items-start justify-between p-6 pb-4 border-b border-[#E5E7E8] bg-white">
             <div>
               {title && <h3 className="text-lg font-bold text-navy-900">{title}</h3>}
               {description && (
@@ -83,7 +88,18 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           </div>
         )}
-        <div className="p-6">{children}</div>
+
+        {/* Independently Scrollable Body */}
+        <div className={cn('flex-1 min-h-0 overflow-y-auto', bodyClassName || 'p-6')}>
+          {children}
+        </div>
+
+        {/* Permanently Visible Fixed Footer */}
+        {footer && (
+          <div className="shrink-0 px-6 py-4 border-t border-[#E5E7E8] bg-white flex items-center justify-end gap-3">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

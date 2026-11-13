@@ -6,19 +6,23 @@
   :root {
     --color-forest: 22 101 52;
     --color-navy: 15 23 42;
-    --ui-background: #E8F1EE;
+    --ui-background: #F4F6F5;
   }
 
   html {
     scroll-behavior: smooth;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    background-color: #E8F1EE;
+    background-color: #F4F6F5;
+    overflow-x: hidden;
   }
 
   body {
-    background-color: #E8F1EE;
+    background-color: #F4F6F5;
     color: #0f172a;
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    position: relative;
+    min-height: 100vh;
+    overflow-x: hidden;
   }
 
   /* Accessible focus states */
@@ -305,6 +309,106 @@ textarea {
   box-shadow: 6px 6px 16px #CBDAD3, -6px -6px 16px #FFFFFF !important;
   transition: all 0.3s ease;
 }
+
+#root {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  background-color: transparent;
+}
+
+/* ==========================================================================
+   CivicFix Gradient Waves & Right Accent Background
+   Base: #F4F6F5 | Mint: #A7C4B5 | Emerald: #168574
+   ========================================================================== */
+
+/* 1. Base Canvas with Soft Right Shapes and Smooth Bottom Wave (Absolute Pseudo-Element) */
+body::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #F4F6F5;
+  background-image: 
+    /* Soft gradient shapes on the right */
+    radial-gradient(ellipse 36vw 55vh at 100% 45%, rgba(167, 196, 181, 0.40) 0%, rgba(22, 133, 116, 0.16) 45%, transparent 75%),
+    radial-gradient(ellipse 26vw 38vh at 98% 25%, rgba(22, 133, 116, 0.20) 0%, transparent 65%),
+    /* Large, smooth mint/emerald gradient waves at the bottom */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 380' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='w1' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23168574' stop-opacity='0.25'/%3E%3Cstop offset='45%25' stop-color='%23A7C4B5' stop-opacity='0.45'/%3E%3Cstop offset='100%25' stop-color='%23168574' stop-opacity='0.28'/%3E%3C/linearGradient%3E%3ClinearGradient id='w2' x1='100%25' y1='0%25' x2='0%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23A7C4B5' stop-opacity='0.35'/%3E%3Cstop offset='55%25' stop-color='%23168574' stop-opacity='0.20'/%3E%3Cstop offset='100%25' stop-color='%23A7C4B5' stop-opacity='0.40'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,160 C320,60 520,240 840,140 C1160,40 1320,200 1440,120 L1440,380 L0,380 Z' fill='url(%23w1)'/%3E%3Cpath d='M0,220 C360,120 580,300 920,200 C1220,100 1340,260 1440,180 L1440,380 L0,380 Z' fill='url(%23w2)'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-position: right 45%, right 25%, center bottom;
+  background-size: 36vw 55vh, 26vw 38vh, 100% 380px;
+  background-attachment: scroll, scroll, fixed;
+  animation: rightGlowPulse 28s ease-in-out infinite alternate;
+  will-change: background-position;
+}
+
+/* 2. Secondary Animated Flowing Wave Layer (Absolute Pseudo-Element) */
+body::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  background-image: 
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 360' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='w3' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23A7C4B5' stop-opacity='0.28'/%3E%3Cstop offset='50%25' stop-color='%23168574' stop-opacity='0.16'/%3E%3Cstop offset='100%25' stop-color='%23A7C4B5' stop-opacity='0.30'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,200 C340,90 560,280 880,180 C1180,80 1300,240 1440,150 L1440,360 L0,360 Z' fill='url(%23w3)'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 100% 360px;
+  background-attachment: fixed;
+  animation: waveFlow 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes rightGlowPulse {
+  0% {
+    background-position: right 45%, right 25%, center bottom;
+  }
+  50% {
+    background-position: calc(100% + 15px) 48%, calc(100% - 10px) 23%, center bottom;
+  }
+  100% {
+    background-position: calc(100% - 12px) 42%, calc(100% + 10px) 27%, center bottom;
+  }
+}
+
+@keyframes waveFlow {
+  0% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(-15px, -8px, 0) scaleY(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(15px, -4px, 0) scaleY(0.97);
+    opacity: 0.92;
+  }
+}
+
+/* Respect Reduced Motion Preferences */
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 
 
 

@@ -159,8 +159,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, onCloseMobile }) => {
           {
             groupTitle: 'Public Views',
             items: [
-              { label: 'Public Feed', path: '/explore', icon: Compass },
-              { label: 'City Incidents Map', path: '/map', icon: MapPin },
+              { label: 'Public Feed', path: '/citizen/explore', icon: Compass },
+              { label: 'City Incidents Map', path: '/citizen/map', icon: MapPin },
             ],
           },
         ];
@@ -206,7 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, onCloseMobile }) => {
       <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
         {navGroups.map((group) => (
           <div key={group.groupTitle} className="space-y-1">
-            <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="px-3 py-1 text-[12px] font-semibold uppercase tracking-wider text-[#687280]">
               {group.groupTitle}
             </div>
             {group.items.map((item) => {
@@ -217,12 +217,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, onCloseMobile }) => {
                   to={item.path}
                   onClick={onCloseMobile}
                   className={({ isActive }) =>
-                    `group relative flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                    `group relative flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                       isActive
-                        ? 'bg-forest-800 text-white shadow-subtle'
+                        ? 'text-[14px] leading-5 font-semibold bg-[#108981] text-white shadow-subtle'
                         : item.highlight
-                        ? 'bg-forest-50 text-forest-800 hover:bg-forest-100 border border-forest-200/60'
-                        : 'text-navy-700 hover:bg-slate-100 hover:text-navy-900'
+                        ? 'text-[14px] leading-5 font-medium bg-forest-50 text-[#108981] hover:bg-forest-100 border border-forest-200/60'
+                        : 'text-[14px] leading-5 font-medium text-[#1F2937] hover:bg-slate-100 hover:text-[#1F2937]'
                     }`
                   }
                 >
@@ -231,21 +231,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, onCloseMobile }) => {
                       <div className="flex items-center gap-2.5 min-w-0">
                         {/* Active Route Left Indicator Line */}
                         {isActive && (
-                          <span className="absolute left-1 top-2.5 bottom-2.5 w-1 bg-forest-300 rounded-full" />
+                          <span className="absolute left-1 top-2.5 bottom-2.5 w-1 bg-white/70 rounded-full" />
                         )}
                         <Icon
                           className={`w-4 h-4 shrink-0 transition-colors ${
-                            isActive ? 'text-forest-200' : 'text-slate-500 group-hover:text-navy-900'
+                            isActive ? 'text-white' : 'text-[#687280] group-hover:text-[#1F2937]'
                           }`}
                         />
                         <span className="truncate">{item.label}</span>
                       </div>
                       {item.badge !== undefined && (
                         <span
-                          className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full leading-tight shrink-0 ${
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full leading-tight shrink-0 ${
                             isActive
-                              ? 'bg-forest-700 text-white'
-                              : 'bg-forest-600 text-white shadow-subtle'
+                              ? 'bg-white/20 text-white'
+                              : 'bg-[#108981] text-white shadow-subtle'
                           }`}
                         >
                           {item.badge}

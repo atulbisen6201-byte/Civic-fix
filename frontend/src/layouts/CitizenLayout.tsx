@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { Topbar } from '../components/layout/Topbar';
-import { MobileBottomNav } from '../components/layout/MobileBottomNav';
 
 export const CitizenLayout: React.FC = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex bg-surface-soft text-navy-900 pb-16 lg:pb-0">
+    <div className="min-h-screen flex bg-transparent text-[#1F2937] font-inter font-['Inter',sans-serif]">
       {/* Desktop Sidebar */}
       <div className="hidden lg:block shrink-0 h-screen sticky top-0">
         <Sidebar role="citizen" />
@@ -36,7 +35,6 @@ export const CitizenLayout: React.FC = () => {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
           <Outlet />
         </main>
-        <MobileBottomNav />
       </div>
     </div>
   );

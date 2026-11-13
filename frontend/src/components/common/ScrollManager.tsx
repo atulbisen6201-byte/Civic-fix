@@ -7,6 +7,10 @@ export const ScrollManager: React.FC = () => {
   useEffect(() => {
     if (hash) {
       const id = hash.replace('#', '');
+      if (id === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       const scrollToHashElement = (attempts = 0) => {
         const elem = document.getElementById(id);
         if (elem) {
