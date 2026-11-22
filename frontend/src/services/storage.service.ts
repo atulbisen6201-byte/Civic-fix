@@ -41,6 +41,90 @@ export class StorageService {
   }
 
   /**
+   * Safely compress an image using HTML5 Canvas.
+   * - Preserves PNG alpha transparency.
+   * - Proportionally downscales images exceeding maxDimension.
+   * - Does not promise a fixed size; returns original file if compressed blob is not smaller.
+   * - Automatically revokes object URLs to prevent memory leaks.
+   * - Gracefully falls back to the original file if any error occurs.
+   */
+  static async compressImageSafely(file: File, maxDimension = 1280): Promise<File> {
+    // If not in browser environment or file is not an image, pass through
+    if (typeof window === 'undefined' || !file || !file.type || !file.type.startsWith('image/')) {
+      return file;
+    }
+
+    let objectUrl: string | null = null;
+    try {
+      objectUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = (e) => reject(new Error('Failed to decode image for compression'));
+        image.src = objectUrl!;
+      });
+
+      let width = img.naturalWidth || img.width;
+      let height = img.naturalHeight || img.height;
+
+      if (!width || !height) {
+        return file;
+      }
+
+      // Proportional downscale if exceeding maximum dimension
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      } else if (file.size < 200 * 1024) {
+        // Image is already compact and within dimensions; keep original
+        return file;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return file;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+
+      // Preserve format: PNG keeps full RGBA transparency
+      const isPng = file.type === 'image/png';
+      const isWebp = file.type === 'image/webp';
+      const targetMime = isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg';
+      const targetQuality = isPng ? undefined : 0.8;
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob(resolve, targetMime, targetQuality);
+      });
+
+      // Safety check: Only adopt compressed file if it is actually smaller than original
+      if (blob && blob.size < file.size) {
+        return new File([blob], file.name, {
+          type: targetMime,
+          lastModified: Date.now(),
+        });
+      }
+
+      return file;
+    } catch (err) {
+      console.warn('[StorageService] Image compression failed or unsupported, preserving original file:', err);
+      return file;
+    } finally {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+  }
+
+  /**
    * Upload an issue image to the 'issue-evidence' bucket
    */
   static async uploadIssueImage(
@@ -54,13 +138,15 @@ export class StorageService {
       throw new Error(validation.error);
     }
 
+    // Safely compress image before uploading or converting to base64
+    const fileToUpload = await this.compressImageSafely(file);
+
     // Progress simulation hook
     if (onProgress) onProgress(20);
 
     if (isSupabaseConfigured) {
       try {
-        const fileExt = file.name.split('.').pop() || 'jpg';
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+        const cleanName = fileToUpload.name.replace(/[^a-zA-Z0-9.-]/g, '_');
         const timestamp = Date.now();
         const userPrefix = userId || 'anonymous';
         const storagePath = `${subfolder}/${userPrefix}/${timestamp}_${cleanName}`;
@@ -69,10 +155,10 @@ export class StorageService {
 
         const { data, error } = await supabase.storage
           .from(this.BUCKET_NAME)
-          .upload(storagePath, file, {
+          .upload(storagePath, fileToUpload, {
             cacheControl: '3600',
             upsert: false,
-            contentType: file.type,
+            contentType: fileToUpload.type,
           });
 
         if (error) throw error;
@@ -87,9 +173,9 @@ export class StorageService {
         return {
           url: publicUrlData.publicUrl,
           storagePath: data.path,
-          fileSize: file.size,
-          mimeType: file.type,
-          name: file.name,
+          fileSize: fileToUpload.size,
+          mimeType: fileToUpload.type,
+          name: fileToUpload.name,
         };
       } catch (err: any) {
         console.warn('Supabase storage upload failed, falling back to local object URL:', err);
@@ -103,13 +189,13 @@ export class StorageService {
         if (onProgress) onProgress(100);
         resolve({
           url: reader.result as string,
-          storagePath: `local-demo/${Date.now()}_${file.name}`,
-          fileSize: file.size,
-          mimeType: file.type,
-          name: file.name,
+          storagePath: `local-demo/${Date.now()}_${fileToUpload.name}`,
+          fileSize: fileToUpload.size,
+          mimeType: fileToUpload.type,
+          name: fileToUpload.name,
         });
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(fileToUpload);
     });
   }
 

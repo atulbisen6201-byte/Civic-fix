@@ -31,6 +31,7 @@ import { Complaint, CategoryConfig } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
+import { ErrorBoundary } from '../../components/feedback/ErrorBoundary';
 
 export const AdminAnalyticsPage: React.FC = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
@@ -175,35 +176,37 @@ export const AdminAnalyticsPage: React.FC = () => {
           </span>
         </div>
 
-        <div className="h-64 sm:h-72 w-full pt-2">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={trendsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="colorIntake" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#166534" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#166534" stopOpacity={0.0} />
-                </linearGradient>
-                <linearGradient id="colorResolved" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#22c55e" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#22c55e" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#ffffff',
-                  borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
-                  fontSize: '12px',
-                }}
-              />
-              <Area type="monotone" dataKey="reported" name="Grievances Filed" stroke="#166534" strokeWidth={2.5} fillOpacity={1} fill="url(#colorIntake)" />
-              <Area type="monotone" dataKey="resolved" name="Issues Resolved" stroke="#22c55e" strokeWidth={2.5} fillOpacity={1} fill="url(#colorResolved)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+        <ErrorBoundary isolateWidget={true} fallbackTitle="Intake trends chart unavailable">
+          <div className="h-64 sm:h-72 w-full pt-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={trendsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorIntake" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#166534" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#166534" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="colorResolved" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: '12px',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '12px',
+                  }}
+                />
+                <Area type="monotone" dataKey="reported" name="Grievances Filed" stroke="#166534" strokeWidth={2.5} fillOpacity={1} fill="url(#colorIntake)" />
+                <Area type="monotone" dataKey="resolved" name="Issues Resolved" stroke="#22c55e" strokeWidth={2.5} fillOpacity={1} fill="url(#colorResolved)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </ErrorBoundary>
       </Card>
 
       {/* Row 3: Ward Performance & Category Share */}
@@ -214,25 +217,27 @@ export const AdminAnalyticsPage: React.FC = () => {
             <h3 className="font-bold text-base text-navy-900">Ward Performance Comparison</h3>
             <p className="text-xs text-slate-500">Reported issues vs resolved per municipal ward zone</p>
           </div>
-          <div className="h-72 w-full pt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={wardData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="ward" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '12px',
-                    border: '1px solid #e2e8f0',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="reported" name="Reported" fill="#166534" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="resolved" name="Resolved" fill="#86efac" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <ErrorBoundary isolateWidget={true} fallbackTitle="Ward performance chart unavailable">
+            <div className="h-72 w-full pt-2">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={wardData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="ward" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: '12px',
+                      border: '1px solid #e2e8f0',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="reported" name="Reported" fill="#166534" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="resolved" name="Resolved" fill="#86efac" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ErrorBoundary>
         </Card>
 
         {/* Category Share */}
@@ -241,34 +246,36 @@ export const AdminAnalyticsPage: React.FC = () => {
             <h3 className="font-bold text-base text-navy-900">Grievance Distribution by Sector</h3>
             <p className="text-xs text-slate-500">Proportional load across municipal departments</p>
           </div>
-          <div className="h-72 w-full flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={95}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {pieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={pieColors[index % pieColors.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '12px',
-                    border: '1px solid #e2e8f0',
-                    fontSize: '12px',
-                  }}
-                />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
+          <ErrorBoundary isolateWidget={true} fallbackTitle="Sector distribution chart unavailable">
+            <div className="h-72 w-full flex items-center justify-center">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={95}
+                    paddingAngle={3}
+                    dataKey="value"
+                  >
+                    {pieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={pieColors[index % pieColors.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: '12px',
+                      border: '1px solid #e2e8f0',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </ErrorBoundary>
         </Card>
       </div>
     </div>

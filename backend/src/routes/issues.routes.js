@@ -37,30 +37,34 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const { category, status, priority, ward, search, citizen_id, assigned_staff_id, sortBy } = req.query;
 
     if (isSupabaseConfigured && supabase) {
-      let query = supabase.from('issues').select(`
-        *,
-        images:issue_images(image_url),
-        timeline:issue_updates(*)
-      `);
+      try {
+        let query = supabase.from('issues').select(`
+          *,
+          images:issue_images(image_url),
+          timeline:issue_updates(*)
+        `);
 
-      if (category && category !== 'all') query = query.eq('category', category);
-      if (status && status !== 'all') query = query.eq('status', status);
-      if (priority && priority !== 'all') query = query.eq('priority', priority);
-      if (ward) query = query.ilike('ward', `%${ward}%`);
-      if (citizen_id) query = query.eq('citizen_id', citizen_id);
-      if (assigned_staff_id) query = query.eq('assigned_staff_id', assigned_staff_id);
+        if (category && category !== 'all') query = query.eq('category', category);
+        if (status && status !== 'all') query = query.eq('status', status);
+        if (priority && priority !== 'all') query = query.eq('priority', priority);
+        if (ward) query = query.ilike('ward', `%${ward}%`);
+        if (citizen_id) query = query.eq('citizen_id', citizen_id);
+        if (assigned_staff_id) query = query.eq('assigned_staff_id', assigned_staff_id);
 
-      if (sortBy === 'oldest') {
-        query = query.order('created_at', { ascending: true });
-      } else if (sortBy === 'upvotes') {
-        query = query.order('upvotes', { ascending: false });
-      } else {
-        query = query.order('created_at', { ascending: false });
+        if (sortBy === 'oldest') {
+          query = query.order('created_at', { ascending: true });
+        } else if (sortBy === 'upvotes') {
+          query = query.order('upvotes', { ascending: false });
+        } else {
+          query = query.order('created_at', { ascending: false });
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        return res.json({ success: true, count: data.length, data });
+      } catch (dbErr) {
+        console.warn('[CivicFix Backend] Supabase query failed, falling back to mockStore:', dbErr.message);
       }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return res.json({ success: true, count: data.length, data });
     }
 
     // In-Memory store filtering
@@ -114,14 +118,20 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
     const { id } = req.params;
 
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('issues')
-        .select(`*, images:issue_images(image_url), timeline:issue_updates(*)`)
-        .or(`id.eq.${id},ticket_number.eq.${id}`)
-        .single();
+      try {
+        const { data, error } = await supabase
+          .from('issues')
+          .select(`*, images:issue_images(image_url), timeline:issue_updates(*)`)
+          .or(`id.eq.${id},ticket_number.eq.${id}`)
+          .single();
 
-      if (error) return res.status(404).json({ success: false, message: 'Issue not found' });
-      return res.json({ success: true, data: sanitizeIssueForUser(data, req.user) });
+        if (error && error.code !== 'PGRST116') throw error;
+        if (data) {
+          return res.json({ success: true, data: sanitizeIssueForUser(data, req.user) });
+        }
+      } catch (dbErr) {
+        console.warn('[CivicFix Backend] Supabase single issue query failed, falling back to mockStore:', dbErr.message);
+      }
     }
 
     const issue = issuesStore.find(i => i.id === id || i.ticket_number.toLowerCase() === id.toLowerCase());

@@ -12,6 +12,50 @@ export const requireAuth = async (req, res, next) => {
 
   const token = authHeader.split(' ')[1];
 
+  // Demo Token Handling (Strictly restricted to non-production/development environments)
+  const isProduction = process.env.NODE_ENV === 'production';
+  const DEMO_PERSONAS = {
+    'demo-admin-token': {
+      id: 'admin-01',
+      email: 'elena.admin@civicfix.gov',
+      name: 'Elena Rostova',
+      role: 'admin',
+      department: 'Central Municipal Operations',
+      status: 'active'
+    },
+    'demo-staff-token': {
+      id: 'staff-01',
+      email: 'vikram.field@civicfix.gov',
+      name: 'Vikram Patel',
+      role: 'staff',
+      department: 'Public Works Department (PWD)',
+      status: 'active'
+    },
+    'demo-citizen-token': {
+      id: 'citizen-01',
+      email: 'aarav.sharma@example.com',
+      name: 'Aarav Sharma',
+      role: 'citizen',
+      department: null,
+      status: 'active'
+    }
+  };
+
+  if (token in DEMO_PERSONAS) {
+    if (isProduction) {
+      // INVARIANT: Production must NEVER allow demo-token authentication under any circumstance!
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized: Demo tokens are strictly prohibited in production environments.'
+      });
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      req.user = { ...DEMO_PERSONAS[token] };
+      return next();
+    }
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     return res.status(503).json({
       success: false,
@@ -90,6 +134,46 @@ export const optionalAuth = async (req, res, next) => {
   }
 
   const token = authHeader.split(' ')[1];
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  const DEMO_PERSONAS = {
+    'demo-admin-token': {
+      id: 'admin-01',
+      email: 'elena.admin@civicfix.gov',
+      name: 'Elena Rostova',
+      role: 'admin',
+      department: 'Central Municipal Operations',
+      status: 'active'
+    },
+    'demo-staff-token': {
+      id: 'staff-01',
+      email: 'vikram.field@civicfix.gov',
+      name: 'Vikram Patel',
+      role: 'staff',
+      department: 'Public Works Department (PWD)',
+      status: 'active'
+    },
+    'demo-citizen-token': {
+      id: 'citizen-01',
+      email: 'aarav.sharma@example.com',
+      name: 'Aarav Sharma',
+      role: 'citizen',
+      department: null,
+      status: 'active'
+    }
+  };
+
+  if (token in DEMO_PERSONAS) {
+    if (isProduction) {
+      req.user = null;
+      return next();
+    }
+    if (!isSupabaseConfigured || !supabase) {
+      req.user = { ...DEMO_PERSONAS[token] };
+      return next();
+    }
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     req.user = null;
     return next();

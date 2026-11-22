@@ -5,6 +5,7 @@ import { IssueService } from '../../services/issues.service';
 import { Complaint, ComplaintStatus } from '../../types';
 import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
+import { ErrorBoundary } from '../../components/feedback/ErrorBoundary';
 import { Link, useLocation } from 'react-router-dom';
 import { MapPin, Navigation, Eye, CheckCircle2, Search, X } from 'lucide-react';
 import { COMPLAINT_CATEGORIES } from '../../lib/constants';
@@ -267,51 +268,53 @@ export const MapPage: React.FC = () => {
 
       {/* Interactive Leaflet Map */}
       <div className={`flex-1 h-full w-full relative ${mobileTab === 'map' ? 'block' : 'hidden md:block'}`}>
-        <MapContainer
-          center={defaultCenter}
-          zoom={13}
-          scrollWheelZoom={true}
-          className="h-full w-full"
-        >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+        <ErrorBoundary isolateWidget={true} fallbackTitle="City Map failed to load" fallbackMessage="Unable to initialize interactive map. Click below to retry.">
+          <MapContainer
+            center={defaultCenter}
+            zoom={13}
+            scrollWheelZoom={true}
+            className="h-full w-full"
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
 
-          {filtered.map((item) => (
-            <Marker
-              key={item.id}
-              position={[item.location.lat, item.location.lng]}
-              icon={createCustomIcon(item.status)}
-              eventHandlers={{
-                click: () => setSelectedIssue(item),
-              }}
-            >
-              <Popup>
-                <div className="p-1 space-y-2 max-w-[220px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-forest-900">
-                      {item.ticket_number}
-                    </span>
-                    <StatusBadge status={item.status} className="text-[10px] px-1.5 py-0.5" />
+            {filtered.map((item) => (
+              <Marker
+                key={item.id}
+                position={[item.location.lat, item.location.lng]}
+                icon={createCustomIcon(item.status)}
+                eventHandlers={{
+                  click: () => setSelectedIssue(item),
+                }}
+              >
+                <Popup>
+                  <div className="p-1 space-y-2 max-w-[220px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-bold text-forest-900">
+                        {item.ticket_number}
+                      </span>
+                      <StatusBadge status={item.status} className="text-[10px] px-1.5 py-0.5" />
+                    </div>
+                    <p className="font-bold text-xs text-navy-900 line-clamp-2">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {item.location.address}
+                    </p>
+                    <Link
+                      to={isCitizenPortal ? `/citizen/issues/${item.id}` : `/issues/${item.id}`}
+                      className="inline-block text-xs font-bold text-forest-800 hover:underline pt-1"
+                    >
+                      View Complaint Timeline →
+                    </Link>
                   </div>
-                  <p className="font-bold text-xs text-navy-900 line-clamp-2">
-                    {item.title}
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {item.location.address}
-                  </p>
-                  <Link
-                    to={isCitizenPortal ? `/citizen/issues/${item.id}` : `/issues/${item.id}`}
-                    className="inline-block text-xs font-bold text-forest-800 hover:underline pt-1"
-                  >
-                    View Complaint Timeline →
-                  </Link>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-        </MapContainer>
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+        </ErrorBoundary>
 
         {/* Mobile floating issue card preview */}
         {selectedIssue && (
