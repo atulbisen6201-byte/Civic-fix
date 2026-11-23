@@ -558,7 +558,14 @@ export const AdminDashboard: React.FC = () => {
                   {urgentQueue.slice(0, 3).map((item) => (
                     <div key={item.id} className="p-3 rounded-xl border border-rose-200 bg-rose-50/40 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-[11px] font-bold text-rose-900">{item.ticket_number}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[11px] font-bold text-rose-900">{item.ticket_number}</span>
+                          {item.is_escalated && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500 text-white animate-pulse">
+                              ESCALATED
+                            </span>
+                          )}
+                        </div>
                         <PriorityBadge priority={item.priority} />
                       </div>
                       <h4 className="font-bold text-xs text-navy-900 line-clamp-1">{item.title}</h4>

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { issuesStore, notificationsStore } from '../data/mockStore.js';
 import { supabase, isSupabaseConfigured } from '../config/supabase.js';
 import { requireAuth, requireRole, optionalAuth } from '../middleware/auth.js';
+import { executeSlaEscalation } from '../services/sla.service.js';
 
 const router = Router();
 
@@ -560,5 +561,18 @@ router.post('/:id/feedback', requireAuth, async (req, res, next) => {
   }
 });
 
+// POST /api/issues/escalate-sla - Run SLA Escalation Scan (Admin only)
+router.post('/escalate-sla', requireAuth, requireRole(['admin']), async (req, res, next) => {
+  try {
+    const result = await executeSlaEscalation({
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      actorId: req.user.id
+    });
+    return res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

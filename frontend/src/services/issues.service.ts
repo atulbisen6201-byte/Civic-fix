@@ -863,7 +863,7 @@ export class IssueService {
     message: string;
     complaint_id?: string;
     ticket_number?: string;
-    type?: 'status_change' | 'assignment' | 'comment' | 'reopened' | 'system';
+    type?: NotificationItem['type'];
   }): Promise<NotificationItem> {
     const newNotif: NotificationItem = {
       id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -1832,6 +1832,88 @@ export class IssueService {
     );
 
     return updated;
+  }
+
+  // --- AUTOMATED SLA ESCALATION WORKER ---
+  static async checkAndEscalateOverdueComplaints(adminName: string = 'Elena Rostova'): Promise<{
+    count: number;
+    escalated_issues: Complaint[];
+    message: string;
+  }> {
+    const complaints = await this.getComplaints();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const activeUnresolved: ComplaintStatus[] = ['reported', 'under_review', 'assigned', 'in_progress', 'reopened'];
+
+    const newlyEscalated: Complaint[] = [];
+    const updatedComplaints = complaints.map((c) => {
+      const isOverdue = this.isComplaintOverdue(c);
+      if (activeUnresolved.includes(c.status) && isOverdue && !c.is_escalated) {
+        const hasEscalatedTimeline = c.timeline?.some(
+          (t) => t.title && (t.title.includes('SLA Escalated') || t.title.includes('SLA Breach'))
+        );
+
+        const newTimeline = [...(c.timeline || [])];
+        if (!hasEscalatedTimeline) {
+          newTimeline.push({
+            id: `t-esc-${Date.now()}-${c.id}`,
+            complaint_id: c.id,
+            status: c.status,
+            title: '🚨 SLA Escalated to Urgent',
+            description: `Mandated resolution deadline (${c.target_resolution_date ? new Date(c.target_resolution_date).toLocaleString() : 'elapsed'}) expired without closure. Priority elevated to Urgent.`,
+            performed_by_name: adminName,
+            role: 'admin',
+            timestamp: nowIso,
+          });
+        }
+
+        const updatedItem: Complaint = {
+          ...c,
+          is_escalated: true,
+          escalated_at: nowIso,
+          priority: 'urgent',
+          updated_at: nowIso,
+          timeline: newTimeline,
+        };
+        newlyEscalated.push(updatedItem);
+        return updatedItem;
+      }
+      return c;
+    });
+
+    if (newlyEscalated.length > 0) {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedComplaints));
+
+      for (const item of newlyEscalated) {
+        await this.logAuditEvent(
+          'SLA Auto-Escalation',
+          `Ticket #${item.ticket_number} elevated to Urgent priority due to SLA deadline breach`,
+          { id: 'admin-01', name: adminName, role: 'admin' },
+          { id: item.id, ticket_number: item.ticket_number }
+        );
+
+        const targetUser = item.assigned_staff_id || item.citizen_id;
+        if (targetUser) {
+          await this.pushNotification({
+            user_id: targetUser,
+            title: '🚨 SLA Deadline Breached - Escalated to Urgent',
+            message: `Ticket ${item.ticket_number} has breached its mandated resolution deadline and has been elevated to Urgent priority.`,
+            complaint_id: item.id,
+            ticket_number: item.ticket_number,
+            type: 'sla_warning',
+          });
+        }
+      }
+    }
+
+    return {
+      count: newlyEscalated.length,
+      escalated_issues: newlyEscalated,
+      message:
+        newlyEscalated.length > 0
+          ? `Successfully escalated ${newlyEscalated.length} overdue complaint(s) to Urgent priority.`
+          : 'SLA Scan complete: No overdue complaints requiring escalation.',
+    };
   }
 
   // --- EXECUTIVE ADMIN METRICS & REPORTING ---

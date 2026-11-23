@@ -8,6 +8,7 @@ import issuesRoutes from './routes/issues.routes.js';
 import statsRoutes from './routes/stats.routes.js';
 import staffRoutes from './routes/staff.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
+import { executeSlaEscalation } from './services/sla.service.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 dotenv.config();
@@ -39,7 +40,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Start Server
+// Start Server & Background SLA Escalation Worker
 if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
     console.log(`===============================================`);
@@ -52,6 +53,25 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(`🔔 Notifs:     http://localhost:${PORT}/api/notifications`);
     console.log(`===============================================`);
   });
+
+  // Background SLA Escalation Monitor (runs every 15 minutes)
+  const SLA_SCAN_INTERVAL_MS = 15 * 60 * 1000;
+  setInterval(async () => {
+    try {
+      await executeSlaEscalation();
+    } catch (err) {
+      console.warn('[SLA Background Worker] Periodic scan error:', err.message);
+    }
+  }, SLA_SCAN_INTERVAL_MS);
+
+  // Initial startup scan after server settles
+  setTimeout(async () => {
+    try {
+      await executeSlaEscalation();
+    } catch (err) {
+      console.warn('[SLA Background Worker] Initial boot scan error:', err.message);
+    }
+  }, 5000);
 }
 
 export default app;

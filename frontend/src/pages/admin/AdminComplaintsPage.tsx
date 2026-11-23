@@ -58,6 +58,25 @@ export const AdminComplaintsPage: React.FC = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [isRejecting, setIsRejecting] = useState(false);
 
+  // SLA Scan state
+  const [isScanningSla, setIsScanningSla] = useState(false);
+  const [slaScanMessage, setSlaScanMessage] = useState<string | null>(null);
+
+  const handleRunSlaScan = async () => {
+    setIsScanningSla(true);
+    try {
+      const res = await IssueService.checkAndEscalateOverdueComplaints();
+      await loadData();
+      setSlaScanMessage(res.message);
+      setTimeout(() => setSlaScanMessage(null), 4500);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'SLA scan failed');
+    } finally {
+      setIsScanningSla(false);
+    }
+  };
+
   const loadData = async () => {
     setIsLoading(true);
     try {
@@ -266,6 +285,15 @@ export const AdminComplaintsPage: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
+            onClick={handleRunSlaScan}
+            isLoading={isScanningSla}
+            leftIcon={<RotateCcw className="w-3.5 h-3.5 text-amber-600" />}
+          >
+            Run SLA Check
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handleExportCSV}
             leftIcon={<Download className="w-3.5 h-3.5" />}
           >
@@ -278,6 +306,13 @@ export const AdminComplaintsPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {slaScanMessage && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>{slaScanMessage}</span>
+        </div>
+      )}
 
       {/* Filter Tabs Row */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
@@ -504,11 +539,16 @@ export const AdminComplaintsPage: React.FC = () => {
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                       {/* Ticket & Title */}
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono font-bold text-forest-900 bg-forest-50 px-1.5 py-0.5 rounded text-[11px] border border-forest-200/50">
                             {item.ticket_number}
                           </span>
-                          {isOverdue && (
+                          {item.is_escalated && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-white animate-pulse">
+                              🚨 ESCALATED
+                            </span>
+                          )}
+                          {isOverdue && !item.is_escalated && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
                               OVERDUE
                             </span>
