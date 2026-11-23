@@ -52,6 +52,7 @@ export const staffMembers = [
 ];
 
 export const notifications = [];
+export let staffInvitationsStore = [];
 
 export let issuesStore = [...initialIssues];
 export let notificationsStore = [...notifications];

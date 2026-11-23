@@ -4,7 +4,9 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
+const supabaseServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const supabaseKey = (supabaseServiceKey || supabaseAnonKey).trim();
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
@@ -15,6 +17,17 @@ export const isSupabaseConfigured = Boolean(
 
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseKey)
+  : null;
+
+// Backend-only administrative client with service-role permissions
+// NEVER expose this client or SUPABASE_SERVICE_ROLE_KEY to frontend code!
+export const supabaseAdmin = (isSupabaseConfigured && supabaseServiceKey)
+  ? createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false
+      }
+    })
   : null;
 
 if (!isSupabaseConfigured) {

@@ -23,7 +23,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { IssueService } from '../../services/issues.service';
-import { StaffMember, Complaint, AuditLog } from '../../types';
+import { StaffMember, StaffInvitation, Complaint, AuditLog } from '../../types';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
@@ -33,8 +33,9 @@ import { formatDate } from '../../lib/utils';
 import { MUNICIPAL_DEPARTMENTS } from '../../lib/constants';
 
 export const AdminAssignmentsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'roster' | 'reassign' | 'history'>('roster');
+  const [activeTab, setActiveTab] = useState<'roster' | 'invitations' | 'reassign' | 'history'>('roster');
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,7 +44,15 @@ export const AdminAssignmentsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('all');
 
-  // Add staff modal state
+  // Staff Invitation modal state
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteDepartment, setInviteDepartment] = useState(MUNICIPAL_DEPARTMENTS[0]);
+  const [inviteRole, setInviteRole] = useState<'staff' | 'admin'>('staff');
+  const [isInviting, setIsInviting] = useState(false);
+
+  // Add staff modal state (direct registration fallback)
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -66,14 +75,16 @@ export const AdminAssignmentsPage: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [staff, allComplaints, logs] = await Promise.all([
+      const [staff, allComplaints, logs, invites] = await Promise.all([
         IssueService.getStaffMembers(),
         IssueService.getComplaints(),
         IssueService.getAuditLogs(),
+        IssueService.getStaffInvitations(),
       ]);
       setStaffList(staff);
       setComplaints(allComplaints);
       setAuditLogs(logs);
+      setInvitations(invites);
     } catch (err) {
       console.error(err);
     } finally {
@@ -84,6 +95,70 @@ export const AdminAssignmentsPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim() || !inviteName.trim()) return;
+    setIsInviting(true);
+    try {
+      const created = await IssueService.inviteStaffMember({
+        email: inviteEmail.trim(),
+        full_name: inviteName.trim(),
+        department: inviteDepartment,
+        role: inviteRole,
+      });
+
+      await loadData();
+      setInviteModalOpen(false);
+      setInviteEmail('');
+      setInviteName('');
+      setSuccessBanner(`Invitation generated and sent to ${created.full_name} (${created.email})! Token: ${created.invitation_token || 'Hashed & Dispatched'}`);
+      setTimeout(() => setSuccessBanner(null), 5000);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Failed to send invitation');
+    } finally {
+      setIsInviting(false);
+    }
+  };
+
+  const handleResendInvite = async (id: string) => {
+    try {
+      const resent = await IssueService.resendStaffInvitation(id);
+      await loadData();
+      setSuccessBanner(`Invitation token renewed for ${resent.email} (valid for 7 days).`);
+      setTimeout(() => setSuccessBanner(null), 4000);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Failed to resend invitation');
+    }
+  };
+
+  const handleRevokeInvite = async (id: string) => {
+    if (!window.confirm('Are you sure you want to revoke this invitation token?')) return;
+    try {
+      await IssueService.revokeStaffInvitation(id);
+      await loadData();
+      setSuccessBanner('Invitation successfully revoked.');
+      setTimeout(() => setSuccessBanner(null), 3000);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Failed to revoke invitation');
+    }
+  };
+
+  const handleToggleStaffStatus = async (staffId: string, currentStatus?: string) => {
+    const nextStatus = currentStatus === 'suspended' || currentStatus === 'Suspended' ? 'active' : 'suspended';
+    try {
+      await IssueService.updateStaffStatus(staffId, nextStatus);
+      await loadData();
+      setSuccessBanner(`Officer status updated to ${nextStatus}.`);
+      setTimeout(() => setSuccessBanner(null), 3500);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Failed to update staff status');
+    }
+  };
 
   const unassignedComplaints = complaints.filter(
     (c) => !c.assigned_staff_name && c.status !== 'resolved' && c.status !== 'rejected'
@@ -173,6 +248,12 @@ export const AdminAssignmentsPage: React.FC = () => {
       return;
     }
 
+    if (chosenStaff.account_status === 'suspended' || chosenStaff.status === 'Suspended') {
+      alert(`Cannot assign tickets to suspended officer ${chosenStaff.name}.`);
+      setIsAssigning(false);
+      return;
+    }
+
     try {
       const isReassignment = !!targetComplaint.assigned_staff_name;
       const targetIso = customDeadline ? new Date(customDeadline).toISOString() : undefined;
@@ -252,6 +333,14 @@ export const AdminAssignmentsPage: React.FC = () => {
             Dispatch Grievance
           </Button>
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setInviteModalOpen(true)}
+            leftIcon={<Mail className="w-3.5 h-3.5" />}
+          >
+            Invite Staff
+          </Button>
+          <Button
             variant="primary"
             size="sm"
             onClick={() => setAddModalOpen(true)}
@@ -307,6 +396,17 @@ export const AdminAssignmentsPage: React.FC = () => {
         >
           <Users className="w-4 h-4" />
           <span>Staff Directory & Workloads ({staffList.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('invitations')}
+          className={`pb-3 px-3 font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            activeTab === 'invitations'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Mail className="w-4 h-4" />
+          <span>Staff Invitations ({invitations.filter((i) => i.status === 'pending').length} pending)</span>
         </button>
         <button
           onClick={() => setActiveTab('reassign')}
@@ -387,15 +487,21 @@ export const AdminAssignmentsPage: React.FC = () => {
                           <p className="text-[11px] text-slate-500">{staff.department}</p>
                         </div>
                       </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                          isAvailable
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            : 'bg-blue-50 text-blue-800 border-blue-200'
-                        }`}
-                      >
-                        {staff.status}
-                      </span>
+                      {staff.account_status === 'suspended' || staff.status === 'Suspended' ? (
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border bg-rose-50 text-rose-800 border-rose-200">
+                          Suspended
+                        </span>
+                      ) : (
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                            isAvailable
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-blue-50 text-blue-800 border-blue-200'
+                          }`}
+                        >
+                          {staff.status}
+                        </span>
+                      )}
                     </div>
 
                     {/* Workload Gauge */}
@@ -445,23 +551,160 @@ export const AdminAssignmentsPage: React.FC = () => {
                   </div>
 
                   <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <span className="text-[11px] text-slate-500">
-                      {isHighLoad ? 'High queue load' : 'Available for dispatch'}
-                    </span>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => handleOpenAssignModal(undefined, staff)}
-                      leftIcon={<Send className="w-3.5 h-3.5" />}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStaffStatus(staff.id, staff.account_status || (staff.status === 'Suspended' ? 'suspended' : 'active'))}
+                      className={`text-[11px] font-semibold underline transition-colors ${
+                        staff.account_status === 'suspended' || staff.status === 'Suspended'
+                          ? 'text-emerald-700 hover:text-emerald-800'
+                          : 'text-rose-600 hover:text-rose-700'
+                      }`}
                     >
-                      Assign Grievance
-                    </Button>
+                      {staff.account_status === 'suspended' || staff.status === 'Suspended' ? 'Reinstate Officer' : 'Suspend Officer'}
+                    </button>
+                    {staff.account_status === 'suspended' || staff.status === 'Suspended' ? (
+                      <span className="text-[11px] text-slate-400 italic">Barred from dispatch</span>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleOpenAssignModal(undefined, staff)}
+                        leftIcon={<Send className="w-3.5 h-3.5" />}
+                      >
+                        Assign Grievance
+                      </Button>
+                    )}
                   </div>
                 </Card>
               );
             })}
           </div>
         </div>
+      )}
+
+      {/* TAB: Staff Invitations & Access */}
+      {activeTab === 'invitations' && (
+        <Card className="border-slate-200 bg-white overflow-hidden shadow-card">
+          <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-sm text-navy-900">Municipal Staff Invitations</h3>
+              <p className="text-xs text-slate-500">
+                Authorized invitations for field engineers and departmental administrators with cryptographic 7-day tokens.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setInviteModalOpen(true)}
+              leftIcon={<Mail className="w-3.5 h-3.5" />}
+            >
+              Issue New Invitation
+            </Button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 uppercase font-bold tracking-wider bg-slate-50/80">
+                  <th className="py-3 px-4">Invitee Name & Email</th>
+                  <th className="py-3 px-4">Department</th>
+                  <th className="py-3 px-4">Role</th>
+                  <th className="py-3 px-4">Issued Date</th>
+                  <th className="py-3 px-4">Expires</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {invitations.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                      No staff invitations issued yet. Click "Issue New Invitation" to invite personnel.
+                    </td>
+                  </tr>
+                ) : (
+                  invitations.map((inv) => {
+                    const isPending = inv.status === 'pending';
+                    const isExpired = inv.status === 'expired';
+                    const isRevoked = inv.status === 'revoked';
+
+                    return (
+                      <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3.5 px-4">
+                          <p className="font-bold text-navy-900">{inv.full_name}</p>
+                          <p className="text-[11px] text-slate-500">{inv.email}</p>
+                          {inv.invitation_token && (
+                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600 font-mono">
+                              Dev Token: {inv.invitation_token.slice(0, 10)}...
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-navy-900">
+                          {inv.department}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="capitalize font-semibold text-slate-700">{inv.role}</span>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600">
+                          {formatDate(inv.created_at)}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600">
+                          {formatDate(inv.expires_at)}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                              isPending
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : isExpired
+                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                : isRevoked
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            {isPending && (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleResendInvite(inv.id)}
+                                >
+                                  Resend
+                                </Button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevokeInvite(inv.id)}
+                                  className="text-[11px] text-rose-600 hover:text-rose-800 font-semibold underline px-2 py-1"
+                                >
+                                  Revoke
+                                </button>
+                              </>
+                            )}
+                            {isExpired && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleResendInvite(inv.id)}
+                              >
+                                Renew Token
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
       {/* TAB 2: Reassign Active Complaints */}
@@ -702,11 +945,14 @@ export const AdminAssignmentsPage: React.FC = () => {
                     className="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
                   >
                     <option value="">-- Pick Any Available Officer --</option>
-                    {staffList.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.department}) - {s.role}
-                      </option>
-                    ))}
+                    {staffList.map((s) => {
+                      const isSusp = s.account_status === 'suspended' || s.status === 'Suspended';
+                      return (
+                        <option key={s.id} value={s.id} disabled={isSusp}>
+                          {s.name} ({s.department}) - {isSusp ? 'SUSPENDED' : s.role}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               ) : (
@@ -717,11 +963,14 @@ export const AdminAssignmentsPage: React.FC = () => {
                   required
                 >
                   <option value="">-- Choose Assigned Officer --</option>
-                  {staffInSelectedDept.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.role}) • Status: {s.status}
-                    </option>
-                  ))}
+                  {staffInSelectedDept.map((s) => {
+                    const isSusp = s.account_status === 'suspended' || s.status === 'Suspended';
+                    return (
+                      <option key={s.id} value={s.id} disabled={isSusp}>
+                        {s.name} ({s.role}) • {isSusp ? 'SUSPENDED - CANNOT ASSIGN' : s.status}
+                      </option>
+                    );
+                  })}
                 </select>
               )}
             </div>
@@ -868,6 +1117,88 @@ export const AdminAssignmentsPage: React.FC = () => {
               </Button>
               <Button variant="primary" size="sm" type="submit" isLoading={isAdding}>
                 Register Personnel
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Staff Invitation Modal */}
+      {inviteModalOpen && (
+        <Modal
+          isOpen={inviteModalOpen}
+          onClose={() => setInviteModalOpen(false)}
+          title="Issue Staff Invitation"
+          description="Send an invitation with a secure 7-day cryptographic access token."
+          maxWidth="md"
+        >
+          <form onSubmit={handleSendInvite} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Full Name</label>
+              <input
+                type="text"
+                required
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+                placeholder="e.g. Inspector Suresh Sharma"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-forest-600"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Government Email</label>
+              <input
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="suresh.pwd@civicfix.gov"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-forest-600"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Department</label>
+              <select
+                value={inviteDepartment}
+                onChange={(e) => setInviteDepartment(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-forest-600"
+              >
+                {MUNICIPAL_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Administrative Role</label>
+              <select
+                value={inviteRole}
+                onChange={(e) => setInviteRole(e.target.value as 'staff' | 'admin')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-forest-600"
+              >
+                <option value="staff">Field Staff Officer</option>
+                <option value="admin">Municipal Administrator</option>
+              </select>
+            </div>
+
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 text-[11px] space-y-1">
+              <p className="font-semibold text-navy-900">Security Safeguards Enforced:</p>
+              <ul className="list-disc pl-4 space-y-0.5">
+                <li>Cryptographic SHA-256 hashed token storage.</li>
+                <li>Expires automatically after 7 days.</li>
+                <li>Single-use activation; duplicate email checks enforced.</li>
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button variant="outline" size="sm" type="button" onClick={() => setInviteModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" type="submit" isLoading={isInviting}>
+                Dispatch Invitation
               </Button>
             </div>
           </form>

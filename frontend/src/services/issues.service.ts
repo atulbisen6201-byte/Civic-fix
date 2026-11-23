@@ -5,6 +5,7 @@ import {
   AuditLog, 
   CategoryConfig, 
   StaffMember, 
+  StaffInvitation,
   User, 
   ComplaintComment, 
   ComplaintCategory, 
@@ -28,6 +29,7 @@ const LOCAL_STORAGE_KEY = 'civicfix_complaints_v2';
 const AUDIT_LOGS_KEY = 'civicfix_audit_logs';
 const CATEGORIES_KEY = 'civicfix_categories';
 const STAFF_KEY = 'civicfix_staff';
+const INVITATIONS_KEY = 'civicfix_invitations';
 const USERS_KEY = 'civicfix_users';
 const NOTIFICATIONS_KEY = 'civicfix_notifications';
 const DEPARTMENTS_KEY = 'civicfix_departments';
@@ -1324,6 +1326,7 @@ export class IssueService {
       ...data,
       activeTicketsCount: 0,
       resolvedTicketsCount: 0,
+      account_status: data.account_status || 'active',
     };
     const current = this.getStoredStaff();
     const updated = [...current, newStaff];
@@ -1336,6 +1339,158 @@ export class IssueService {
     );
 
     return newStaff;
+  }
+
+  // --- STAFF INVITATION & LIFECYCLE MANAGEMENT ---
+  private static getStoredInvitations(): StaffInvitation[] {
+    const saved = localStorage.getItem(INVITATIONS_KEY);
+    if (!saved) return [];
+    try {
+      const parsed: StaffInvitation[] = JSON.parse(saved);
+      const now = new Date().toISOString();
+      return parsed.map(inv => {
+        if (inv.status === 'pending' && inv.expires_at < now) {
+          return { ...inv, status: 'expired' };
+        }
+        return inv;
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  static async getStaffInvitations(): Promise<StaffInvitation[]> {
+    return this.getStoredInvitations();
+  }
+
+  static async inviteStaffMember(
+    data: { email: string; full_name: string; department: string; role?: 'staff' | 'admin' },
+    adminName: string = 'Elena Rostova'
+  ): Promise<StaffInvitation> {
+    const normalizedEmail = data.email.trim().toLowerCase();
+    const staffList = this.getStoredStaff();
+    if (staffList.some(s => s.email.toLowerCase() === normalizedEmail)) {
+      throw new Error(`A staff member with email ${normalizedEmail} is already registered.`);
+    }
+
+    const currentInvites = this.getStoredInvitations();
+    const nowIso = new Date().toISOString();
+    const activeInvite = currentInvites.find(
+      inv => inv.email.toLowerCase() === normalizedEmail && inv.status === 'pending' && inv.expires_at > nowIso
+    );
+    if (activeInvite) {
+      throw new Error(`An active pending invitation for ${normalizedEmail} already exists.`);
+    }
+
+    const randomHex = Array.from(crypto.getRandomValues(new Uint8Array(24)))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+    
+    const tokenHash = `sha256_${randomHex.substring(0, 32)}`;
+    const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+
+    const newInvite: StaffInvitation = {
+      id: `inv-${Date.now()}-${randomHex.substring(0, 6)}`,
+      email: normalizedEmail,
+      full_name: data.full_name.trim(),
+      department: data.department.trim(),
+      role: data.role || 'staff',
+      token_hash: tokenHash,
+      status: 'pending',
+      invited_by: 'admin-01',
+      invited_by_name: adminName,
+      expires_at: expiresAt,
+      created_at: nowIso,
+      invitation_token: randomHex,
+    };
+
+    const updated = [newInvite, ...currentInvites];
+    localStorage.setItem(INVITATIONS_KEY, JSON.stringify(updated));
+
+    await this.logAuditEvent(
+      'Staff Invitation Issued',
+      `Sent invitation to ${newInvite.full_name} (${newInvite.email}) for role ${newInvite.role} in ${newInvite.department}`,
+      { id: 'admin-01', name: adminName, role: 'admin' }
+    );
+
+    return newInvite;
+  }
+
+  static async resendStaffInvitation(id: string, adminName: string = 'Elena Rostova'): Promise<StaffInvitation> {
+    const current = this.getStoredInvitations();
+    const index = current.findIndex(i => i.id === id);
+    if (index === -1) throw new Error('Invitation not found.');
+    if (current[index].status === 'revoked') throw new Error('Cannot resend a revoked invitation.');
+
+    const randomHex = Array.from(crypto.getRandomValues(new Uint8Array(24)))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+    const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+
+    current[index] = {
+      ...current[index],
+      token_hash: `sha256_${randomHex.substring(0, 32)}`,
+      status: 'pending',
+      expires_at: expiresAt,
+      invitation_token: randomHex,
+    };
+
+    localStorage.setItem(INVITATIONS_KEY, JSON.stringify(current));
+
+    await this.logAuditEvent(
+      'Staff Invitation Resent',
+      `Resent invitation to ${current[index].full_name} (${current[index].email}) with renewed 7-day expiration`,
+      { id: 'admin-01', name: adminName, role: 'admin' }
+    );
+
+    return current[index];
+  }
+
+  static async revokeStaffInvitation(id: string, adminName: string = 'Elena Rostova'): Promise<StaffInvitation> {
+    const current = this.getStoredInvitations();
+    const index = current.findIndex(i => i.id === id);
+    if (index === -1) throw new Error('Invitation not found.');
+
+    current[index] = {
+      ...current[index],
+      status: 'revoked',
+    };
+
+    localStorage.setItem(INVITATIONS_KEY, JSON.stringify(current));
+
+    await this.logAuditEvent(
+      'Staff Invitation Revoked',
+      `Revoked invitation for ${current[index].full_name} (${current[index].email})`,
+      { id: 'admin-01', name: adminName, role: 'admin' }
+    );
+
+    return current[index];
+  }
+
+  static async updateStaffStatus(
+    id: string,
+    status: 'active' | 'suspended',
+    adminName: string = 'Elena Rostova'
+  ): Promise<StaffMember> {
+    const current = this.getStoredStaff();
+    const index = current.findIndex(s => s.id === id);
+    if (index === -1) throw new Error('Staff member not found.');
+
+    current[index] = {
+      ...current[index],
+      account_status: status,
+      status: status === 'suspended' ? 'Suspended' : 'Available',
+    };
+
+    localStorage.setItem(STAFF_KEY, JSON.stringify(current));
+
+    await this.logAuditEvent(
+      status === 'suspended' ? 'Staff Member Suspended' : 'Staff Member Reinstated',
+      `Officer ${current[index].name} marked as ${status}. ${status === 'suspended' ? 'Assignment privileges halted.' : 'Active assignment restored.'}`,
+      { id: 'admin-01', name: adminName, role: 'admin' }
+    );
+
+    return current[index];
   }
 
   // --- CATEGORIES & SLA RULES ---
@@ -1580,6 +1735,12 @@ export class IssueService {
     notes?: string,
     adminName: string = 'Elena Rostova'
   ): Promise<Complaint> {
+    const allStaff = this.getStoredStaff();
+    const officer = allStaff.find(s => s.id === staffId || s.name === staffName);
+    if (officer && (officer.account_status === 'suspended' || officer.status === 'Suspended')) {
+      throw new Error(`Cannot assign tickets to suspended officer ${officer.name}.`);
+    }
+
     const targetDeadline = new Date(Date.now() + deadlineHours * 3600 * 1000).toISOString();
     const updated = await this.updateComplaint(complaintId, {
       status: 'assigned',

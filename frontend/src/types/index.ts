@@ -97,6 +97,8 @@ export interface Complaint {
   reopen_reason?: string;
   reopened_at?: string;
   target_resolution_date?: string; // Mandated deadline / SLA due date
+  is_escalated?: boolean;
+  escalated_at?: string;
   comments?: ComplaintComment[]; // Internal or public notes
   feedback_rating?: number; // 1 to 5 stars
   feedback_comment?: string;
@@ -151,7 +153,58 @@ export interface StaffMember {
   avatar_url: string;
   activeTicketsCount: number;
   resolvedTicketsCount: number;
-  status: 'On Field Duty' | 'Available' | 'On Leave';
+  status: 'On Field Duty' | 'Available' | 'On Leave' | 'Suspended';
+  account_status?: 'active' | 'suspended';
+}
+
+export interface StaffInvitation {
+  id: string;
+  email: string;
+  full_name: string;
+  department: string;
+  role: 'staff' | 'admin';
+  token_hash?: string;
+  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  invited_by?: string;
+  invited_by_name?: string;
+  expires_at: string;
+  created_at: string;
+  accepted_at?: string;
+  invitation_token?: string; // Only provided in dev/demo mode
+}
+
+export interface BulkAssignPayload {
+  complaint_ids: string[];
+  staff_id: string;
+  department?: string;
+  deadline_hours?: number;
+  notes?: string;
+}
+
+export interface BulkStatusPayload {
+  complaint_ids: string[];
+  status: ComplaintStatus;
+  reason?: string;
+}
+
+export interface BulkOperationResultItem {
+  id: string;
+  ticket_number?: string;
+  status: 'success' | 'failed' | 'skipped';
+  message?: string;
+  error?: string;
+}
+
+export interface BulkOperationResponse {
+  success: boolean;
+  message: string;
+  summary: {
+    total: number;
+    succeeded: number;
+    failed: number;
+    skipped: number;
+  };
+  results: BulkOperationResultItem[];
 }
 
 export interface NotificationItem {
