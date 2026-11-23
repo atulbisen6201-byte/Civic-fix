@@ -325,19 +325,22 @@ router.post('/assign', requireAuth, requireRole(['admin']), async (req, res, nex
       });
     }
 
-    const issue = issuesStore.find(i => i.id === complaint_id || i.ticket_number === complaint_id);
     const staff = staffMembers.find(s => s.id === staff_id);
-
-    if (!issue) {
-      return res.status(404).json({ success: false, message: 'Complaint not found' });
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff member not found' });
     }
 
     // Safeguard: Suspended staff cannot receive new ticket assignments
-    if (staff && (staff.account_status === 'suspended' || staff.status === 'Suspended')) {
+    if (staff.account_status === 'suspended' || staff.status === 'Suspended') {
       return res.status(400).json({
         success: false,
         message: `Cannot assign tickets to suspended officer ${staff.name}.`
       });
+    }
+
+    const issue = issuesStore.find(i => i.id === complaint_id || i.ticket_number === complaint_id);
+    if (!issue) {
+      return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
 
     const assignedStaffName = staff?.name || 'Department Officer';

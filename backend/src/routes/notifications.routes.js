@@ -4,10 +4,15 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// GET /api/notifications - Get notifications for the authenticated user
+// GET /api/notifications - Get notifications for the authenticated user (or query by user_id for admin)
 router.get('/', requireAuth, (req, res) => {
-  const user_id = req.user.id;
-  const results = notificationsStore.filter(n => n.user_id === user_id);
+  let targetUserId = req.user.id;
+  if (req.user.role === 'admin' && req.query.user_id) {
+    targetUserId = req.query.user_id;
+  }
+  const results = (req.user.role === 'admin' && req.query.all === 'true')
+    ? notificationsStore
+    : notificationsStore.filter(n => n.user_id === targetUserId);
 
   res.json({
     success: true,
