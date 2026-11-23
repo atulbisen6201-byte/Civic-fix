@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowRight, 
@@ -29,16 +29,18 @@ import {
   ShieldAlert,
   Leaf,
   AlertCircle,
-  FolderTree
+  FolderTree,
+  Navigation
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Card, CardContent } from '../../components/common/Card';
 import { StatusBadge } from '../../components/common/Badge';
-import { IssueService } from '../../services/issues.service';
+import { IssueService, sanitizeComplaintForPublic } from '../../services/issues.service';
 import { Complaint } from '../../types';
 import { formatDate } from '../../lib/utils';
 import { VideoPlayer } from '../../components/video/VideoPlayer';
+import { CityMap } from '../../components/gis/CityMap';
 
 export const LandingPage: React.FC = () => {
   const { user } = useAuth();
@@ -46,13 +48,25 @@ export const LandingPage: React.FC = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [previewSelectedIssue, setPreviewSelectedIssue] = useState<Complaint | null>(null);
 
   useEffect(() => {
     IssueService.getComplaints().then((data) => {
       setComplaints(data);
+      const shareable = data.filter((c) => c.status !== 'rejected');
+      if (shareable.length > 0) {
+        setPreviewSelectedIssue(shareable[0]);
+      }
       setIsLoading(false);
     });
   }, []);
+
+  // Filter verified, shareable complaints and sanitize PII for public view
+  const shareableComplaints = useMemo(() => {
+    return complaints
+      .filter((c) => c.status !== 'rejected')
+      .map(sanitizeComplaintForPublic);
+  }, [complaints]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,33 +193,19 @@ export const LandingPage: React.FC = () => {
                       className="font-semibold w-full justify-center rounded-xl px-5 py-3.5 bg-[#FFFFFF] text-[#162623] border border-[#D5E0E2] shadow-xs hover:bg-[#F0F5F7] hover:border-[#295255] hover:text-[#295255] active:scale-98 transition-all flex items-center gap-2 cursor-pointer"
                     >
                       <MapPin className="w-5 h-5 text-[#295255]" />
-                      <span>Map</span>
+                      <span>City Map</span>
                     </button>
                   </Link>
 
-                  <a
-                    href="#categories"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      const el = document.getElementById('categories');
-                      if (el) {
-                        const navbarOffset = 90;
-                        const elementPosition = el.getBoundingClientRect().top;
-                        const offsetPosition = elementPosition + window.pageYOffset - navbarOffset;
-                        window.scrollTo({ top: Math.max(0, offsetPosition), behavior: 'smooth' });
-                        window.history.replaceState(null, '', '/#categories');
-                      }
-                    }}
-                    className="w-full sm:w-auto"
-                  >
+                  <Link to="/explore" className="w-full sm:w-auto">
                     <button
                       type="button"
                       className="font-semibold w-full justify-center rounded-xl px-5 py-3.5 bg-[#FFFFFF] text-[#162623] border border-[#D5E0E2] shadow-xs hover:bg-[#F0F5F7] hover:border-[#295255] hover:text-[#295255] active:scale-98 transition-all flex items-center gap-2 cursor-pointer"
                     >
                       <Compass className="w-5 h-5 text-[#295255]" />
-                      <span>Browse</span>
+                      <span>Public Feed</span>
                     </button>
-                  </a>
+                  </Link>
                 </div>
               </div>
 
@@ -347,7 +347,106 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. HOW CIVICFIX WORKS (Citizen Guide & Workflow) */}
+      {/* 3. CITY INCIDENT GIS MAP PREVIEW SECTION */}
+      <section id="map-preview" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF9F6] border border-[#D8E3DE] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] text-[#176B65] text-xs font-bold uppercase tracking-wider mb-2">
+              <Navigation className="w-3.5 h-3.5 text-[#176B65]" />
+              <span>Live Geographic Grid</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#263746] tracking-tight">
+              City Incident GIS Map Preview
+            </h2>
+            <p className="text-sm text-[#718096] mt-1 max-w-2xl">
+              Real-time verified community reports across municipal wards plotted directly on the interactive GIS grid.
+            </p>
+          </div>
+          <Link to="/map">
+            <button
+              type="button"
+              className="font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl bg-[#FAF9F6] text-[#176B65] border border-[#D8E3DE] shadow-[3px_3px_7px_#CBDAD3,-3px_-3px_7px_#FFFFFF] hover:bg-[#EDF3F0] hover:text-[#125650] flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <span>Explore Full Map</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          {/* Interactive Map Preview */}
+          <div className="lg:col-span-8 rounded-3xl overflow-hidden border border-[#D8E3DE] shadow-[8px_8px_20px_#CBDAD3,-8px_-8px_20px_#FFFFFF] h-[450px] relative">
+            <CityMap
+              complaints={shareableComplaints}
+              selectedIssue={previewSelectedIssue}
+              onSelectIssue={(issue) => setPreviewSelectedIssue(issue)}
+              height="450px"
+              className="h-full w-full"
+            />
+          </div>
+
+          {/* Real Complaint Summaries Panel */}
+          <div className="lg:col-span-4 flex flex-col justify-between space-y-3">
+            <div className="rounded-3xl bg-[#FAF9F6] border border-[#D8E3DE] shadow-[6px_6px_16px_#CBDAD3,-6px_-6px_16px_#FFFFFF] p-5 flex-1 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between pb-3 border-b border-[#D8E3DE]">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#263746] flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#176B65]" />
+                    <span>Recent Ward Reports</span>
+                  </h4>
+                  <span className="text-[11px] font-bold text-[#176B65] bg-[#EDF3F0] px-2.5 py-0.5 rounded-full border border-[#D8E3DE]">
+                    {shareableComplaints.length} Points
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 mt-3 max-h-[290px] overflow-y-auto pr-1">
+                  {shareableComplaints.length === 0 ? (
+                    <div className="text-center py-10 space-y-2 text-[#718096]">
+                      <CheckCircle2 className="w-8 h-8 text-[#A3BDB2] mx-auto" />
+                      <p className="text-xs font-medium">All municipal wards currently clear.</p>
+                    </div>
+                  ) : (
+                    shareableComplaints.slice(0, 4).map((item) => (
+                      <div
+                        key={item.id}
+                        onClick={() => setPreviewSelectedIssue(item)}
+                        className={`p-3 rounded-2xl border text-xs cursor-pointer transition-all ${
+                          previewSelectedIssue?.id === item.id
+                            ? 'border-[#176B65] bg-[#EDF3F0] shadow-sm'
+                            : 'border-[#D8E3DE] bg-[#FAF9F6] hover:bg-[#EDF3F0]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="font-mono text-[10px] font-bold text-[#176B65]">
+                            {item.ticket_number}
+                          </span>
+                          <StatusBadge status={item.status} className="text-[10px] px-1.5 py-0.5" />
+                        </div>
+                        <h5 className="font-bold text-[#263746] line-clamp-1">{item.title}</h5>
+                        <p className="text-[11px] text-[#718096] truncate mt-0.5">
+                          {item.location.address} {item.location.ward ? `• ${item.location.ward}` : ''}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[#D8E3DE] flex items-center justify-between">
+                <span className="text-[11px] text-[#718096]">Click point to focus on map</span>
+                <Link
+                  to="/map"
+                  className="text-xs font-bold text-[#176B65] hover:text-[#125650] flex items-center gap-1"
+                >
+                  Full GIS Portal <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. HOW CIVICFIX WORKS (Citizen Guide & Workflow) */}
       <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF9F6] border border-[#D8E3DE] shadow-[3px_3px_8px_#CBDAD3,-3px_-3px_8px_#FFFFFF] text-[#176B65] text-xs font-bold uppercase tracking-wider mb-1">

@@ -28,6 +28,7 @@ import { StorageService } from '../../services/storage.service';
 import { COMPLAINT_CATEGORIES, COMPLAINT_PRIORITIES, SAMPLE_DEFECT_PHOTOS } from '../../lib/constants';
 import { ComplaintCategory, ComplaintPriority, Complaint } from '../../types';
 import { Button } from '../../components/common/Button';
+import { CITY_COORDINATES } from '../../lib/gis';
 import { Card, CardContent } from '../../components/common/Card';
 import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
 
@@ -217,6 +218,22 @@ export const ReportIssuePage: React.FC = () => {
 
   const handleRemovePhoto = (index: number) => {
     setPhotos((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  // Address handler with intelligent city detection & geocoding
+  const handleAddressChange = (newAddress: string) => {
+    setAddress(newAddress);
+    const lower = newAddress.toLowerCase();
+    for (const [cityName, coords] of Object.entries(CITY_COORDINATES)) {
+      const cityRegex = new RegExp(`\\b${cityName}\\b`, 'i');
+      if (cityRegex.test(lower)) {
+        setCoordinates(coords);
+        if (!ward || ward === 'Ward 24 - Central Zone') {
+          setWard(`${cityName.charAt(0).toUpperCase() + cityName.slice(1)} Ward`);
+        }
+        break;
+      }
+    }
   };
 
   const handleUseCurrentLocation = () => {
@@ -695,7 +712,7 @@ export const ReportIssuePage: React.FC = () => {
                 <input
                   type="text"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={(e) => handleAddressChange(e.target.value)}
                   placeholder="e.g. 5th Cross Road, Indira Nagar, Outer Ring Road"
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle"
                 />

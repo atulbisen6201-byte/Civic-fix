@@ -1,56 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
-import L from 'leaflet';
-import { IssueService } from '../../services/issues.service';
-import { Complaint, ComplaintStatus } from '../../types';
-import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
+import { IssueService, sanitizeComplaintForPublic } from '../../services/issues.service';
+import { Complaint } from '../../types';
+import { StatusBadge } from '../../components/common/Badge';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
-import { ErrorBoundary } from '../../components/feedback/ErrorBoundary';
+import { CityMap } from '../../components/gis/CityMap';
 import { Link, useLocation } from 'react-router-dom';
-import { MapPin, Navigation, Eye, CheckCircle2, Search, X } from 'lucide-react';
+import { Navigation, Eye, Search, X, MapPin } from 'lucide-react';
 import { COMPLAINT_CATEGORIES } from '../../lib/constants';
-
-// Custom Pin Icon using Leaflet DivIcon
-const createCustomIcon = (status: ComplaintStatus) => {
-  const colorMap: Record<ComplaintStatus, string> = {
-    reported: '#64748b',
-    under_review: '#f59e0b',
-    pending: '#f59e0b',
-    assigned: '#6366f1',
-    in_progress: '#2563eb',
-    resolved: '#16a34a',
-    reopened: '#ea580c',
-    rejected: '#e11d48',
-  };
-
-  const color = colorMap[status] || '#16a34a';
-
-  return L.divIcon({
-    className: 'custom-map-marker',
-    html: `
-      <div style="
-        background-color: ${color};
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        border: 2.5px solid white;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: white;
-      ">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
-          <circle cx="12" cy="10" r="3"/>
-        </svg>
-      </div>
-    `,
-    iconSize: [28, 28],
-    iconAnchor: [14, 28],
-    popupAnchor: [0, -28],
-  });
-};
 
 export const MapPage: React.FC = () => {
   const location = useLocation();
@@ -65,8 +21,12 @@ export const MapPage: React.FC = () => {
 
   useEffect(() => {
     IssueService.getComplaints().then((data) => {
-      setComplaints(data);
-      if (data.length > 0) setSelectedIssue(data[0]);
+      // Filter out rejected and sanitize PII for public transparency
+      const shareable = data
+        .filter((c) => c.status !== 'rejected')
+        .map(sanitizeComplaintForPublic);
+      setComplaints(shareable);
+      if (shareable.length > 0) setSelectedIssue(shareable[0]);
       setIsLoading(false);
     });
   }, []);
@@ -82,8 +42,6 @@ export const MapPage: React.FC = () => {
       (c.location.ward && c.location.ward.toLowerCase().includes(q));
     return matchesStatus && matchesCategory && matchesSearch;
   });
-
-  const defaultCenter: [number, number] = [28.615, 77.215];
 
   if (isLoading) {
     return <LoadingSpinner fullPage message="Initializing GIS City Incident Map..." />;
@@ -266,93 +224,16 @@ export const MapPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Interactive Leaflet Map */}
+      {/* Interactive Leaflet Map via Reusable CityMap Component */}
       <div className={`flex-1 h-full w-full relative ${mobileTab === 'map' ? 'block' : 'hidden md:block'}`}>
-        <ErrorBoundary isolateWidget={true} fallbackTitle="City Map failed to load" fallbackMessage="Unable to initialize interactive map. Click below to retry.">
-          <MapContainer
-            center={defaultCenter}
-            zoom={13}
-            scrollWheelZoom={true}
-            className="h-full w-full"
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-
-            {filtered.map((item) => (
-              <Marker
-                key={item.id}
-                position={[item.location.lat, item.location.lng]}
-                icon={createCustomIcon(item.status)}
-                eventHandlers={{
-                  click: () => setSelectedIssue(item),
-                }}
-              >
-                <Popup>
-                  <div className="p-1 space-y-2 max-w-[220px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-bold text-forest-900">
-                        {item.ticket_number}
-                      </span>
-                      <StatusBadge status={item.status} className="text-[10px] px-1.5 py-0.5" />
-                    </div>
-                    <p className="font-bold text-xs text-navy-900 line-clamp-2">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {item.location.address}
-                    </p>
-                    <Link
-                      to={isCitizenPortal ? `/citizen/issues/${item.id}` : `/issues/${item.id}`}
-                      className="inline-block text-xs font-bold text-forest-800 hover:underline pt-1"
-                    >
-                      View Complaint Timeline →
-                    </Link>
-                  </div>
-                </Popup>
-              </Marker>
-            ))}
-          </MapContainer>
-        </ErrorBoundary>
-
-        {/* Mobile floating issue card preview */}
-        {selectedIssue && (
-          <div className="md:hidden absolute bottom-3 left-3 right-3 z-[1000] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-slate-300 shadow-elevated">
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-mono text-[11px] font-bold text-forest-900 bg-forest-100/80 px-2 py-0.5 rounded">
-                {selectedIssue.ticket_number}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <StatusBadge status={selectedIssue.status} className="text-[10px] px-1.5 py-0.5" />
-                <button
-                  type="button"
-                  onClick={() => setSelectedIssue(null)}
-                  className="w-5 h-5 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xs ml-1"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-            <h4 className="font-bold text-xs text-navy-900 truncate mt-1">
-              {selectedIssue.title}
-            </h4>
-            <p className="text-[11px] text-slate-500 truncate">
-              {selectedIssue.location.address} • {selectedIssue.location.ward}
-            </p>
-            <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-[10px] font-semibold text-slate-500">
-                Tap marker for info
-              </span>
-              <Link
-                to={isCitizenPortal ? `/citizen/issues/${selectedIssue.id}` : `/issues/${selectedIssue.id}`}
-                className="text-xs font-bold text-forest-800 hover:underline flex items-center gap-1"
-              >
-                View Details →
-              </Link>
-            </div>
-          </div>
-        )}
+        <CityMap
+          complaints={filtered}
+          selectedIssue={selectedIssue}
+          onSelectIssue={(issue) => setSelectedIssue(issue)}
+          height="100%"
+          className="h-full w-full"
+          showCardOnMobile={true}
+        />
       </div>
     </div>
   );

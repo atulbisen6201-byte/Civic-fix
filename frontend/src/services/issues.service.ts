@@ -198,7 +198,26 @@ function mapDbIssueToComplaint(
   };
 }
 
+/**
+ * Sanitizes a complaint for public / unauthenticated viewing.
+ * Strips citizen email, phone, personal contact details, and internal notes.
+ */
+export function sanitizeComplaintForPublic(c: Complaint): Complaint {
+  return {
+    ...c,
+    citizen_email: undefined,
+    citizen_name: c.citizen_name ? `${c.citizen_name.split(' ')[0]} (Verified Resident)` : 'Verified Resident',
+    comments: (c.comments || []).filter((item) => !item.is_internal),
+    timeline: (c.timeline || []).filter(
+      (item) => !item.is_internal && !item.title?.toLowerCase().includes('internal')
+    ),
+  };
+}
+
 export class IssueService {
+  static sanitizeForPublic(complaint: Complaint): Complaint {
+    return sanitizeComplaintForPublic(complaint);
+  }
   private static getStoredComplaints(): Complaint[] {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!saved) {

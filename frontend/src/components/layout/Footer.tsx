@@ -248,9 +248,9 @@ export const Footer: React.FC = () => {
                 </a>
               </li>
               <li>
-                <a href="/#explore" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
-                  Explore Issues
-                </a>
+                <Link to="/explore" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">
+                  Public Complaints Feed
+                </Link>
               </li>
               <li>
                 <a href="/#how-it-works" className="hover:text-forest-800 hover:underline underline-offset-4 transition-colors">

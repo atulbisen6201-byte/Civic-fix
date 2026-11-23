@@ -20,18 +20,20 @@ export const Navbar: React.FC = () => {
 
   const navLinks = [
     { label: 'Home', path: '/#home', isAnchor: true },
-    { label: 'Explore', path: '/#explore', isAnchor: true },
+    { label: 'Public Feed', path: '/explore', isAnchor: false },
+    { label: 'City Map', path: '/map', isAnchor: false },
     { label: 'How It Works', path: '/#how-it-works', isAnchor: true },
     { label: 'Categories', path: '/#categories', isAnchor: true },
-    { label: 'About Us', path: '/#about', isAnchor: true },
+    { label: 'About', path: '/#about', isAnchor: true },
   ];
 
   const getInitialActive = () => {
+    if (location.pathname === '/explore' || location.pathname === '/feed') return 'Public Feed';
+    if (location.pathname === '/map') return 'City Map';
     if (location.pathname === '/') {
-      if (location.hash === '#about') return 'About Us';
+      if (location.hash === '#about') return 'About';
       if (location.hash === '#categories') return 'Categories';
       if (location.hash === '#how-it-works') return 'How It Works';
-      if (location.hash === '#explore') return 'Explore';
       return 'Home';
     }
     return '';
@@ -41,11 +43,14 @@ export const Navbar: React.FC = () => {
 
   // Sync active nav item with route and hash
   useEffect(() => {
-    if (location.pathname === '/') {
-      if (location.hash === '#about') setActiveNav('About Us');
+    if (location.pathname === '/explore' || location.pathname === '/feed') {
+      setActiveNav('Public Feed');
+    } else if (location.pathname === '/map') {
+      setActiveNav('City Map');
+    } else if (location.pathname === '/') {
+      if (location.hash === '#about') setActiveNav('About');
       else if (location.hash === '#categories') setActiveNav('Categories');
       else if (location.hash === '#how-it-works') setActiveNav('How It Works');
-      else if (location.hash === '#explore') setActiveNav('Explore');
       else if (location.hash === '#home' || !location.hash) setActiveNav('Home');
     } else {
       setActiveNav('');

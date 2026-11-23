@@ -77,6 +77,14 @@ export const AppRoutes: React.FC = () => {
           } 
         />
         <Route 
+          path="/feed" 
+          element={
+            <CitizenPublicRedirect to="/citizen/explore">
+              <ExplorePage />
+            </CitizenPublicRedirect>
+          } 
+        />
+        <Route 
           path="/map" 
           element={
             <CitizenPublicRedirect to="/citizen/map">

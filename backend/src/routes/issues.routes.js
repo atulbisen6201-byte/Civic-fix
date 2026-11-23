@@ -22,6 +22,16 @@ const sanitizeIssueForUser = (issue, user) => {
   if (Array.isArray(sanitized.timeline)) {
     sanitized.timeline = sanitized.timeline.filter(t => !t.is_internal && !t.title?.toLowerCase().includes('internal note'));
   }
+
+  // Strip citizen personal contact info for unauthenticated public requests
+  if (!user) {
+    delete sanitized.citizen_email;
+    delete sanitized.citizen_phone;
+    if (sanitized.citizen_name) {
+      sanitized.citizen_name = `${sanitized.citizen_name.split(' ')[0]} (Verified Resident)`;
+    }
+  }
+
   return sanitized;
 };
 
@@ -51,6 +61,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
         if (ward) query = query.ilike('ward', `%${ward}%`);
         if (citizen_id) query = query.eq('citizen_id', citizen_id);
         if (assigned_staff_id) query = query.eq('assigned_staff_id', assigned_staff_id);
+        if (!req.user) query = query.neq('status', 'rejected');
 
         if (sortBy === 'oldest') {
           query = query.order('created_at', { ascending: true });
@@ -62,7 +73,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
         const { data, error } = await query;
         if (error) throw error;
-        return res.json({ success: true, count: data.length, data });
+        const sanitizedData = data.map(i => sanitizeIssueForUser(i, req.user));
+        return res.json({ success: true, count: sanitizedData.length, data: sanitizedData });
       } catch (dbErr) {
         console.warn('[CivicFix Backend] Supabase query failed, falling back to mockStore:', dbErr.message);
       }
@@ -70,6 +82,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
     // In-Memory store filtering
     let results = [...issuesStore];
+    if (!req.user) {
+      results = results.filter(i => i.status !== 'rejected');
+    }
 
     if (category && category !== 'all') {
       results = results.filter(i => i.category.toLowerCase() === category.toLowerCase());

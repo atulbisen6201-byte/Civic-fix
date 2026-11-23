@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { 
   ArrowLeft, 
   MapPin, 
@@ -24,6 +25,8 @@ import { formatDate, formatDateTime } from '../../lib/utils';
 export const IssueDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const isCitizenPortal = location.pathname.startsWith('/citizen');
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -40,6 +43,10 @@ export const IssueDetailPage: React.FC = () => {
 
   const handleUpvote = async () => {
     if (!complaint) return;
+    if (!user) {
+      navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`);
+      return;
+    }
     const updated = await IssueService.toggleUpvote(complaint.id);
     setComplaint(updated);
   };
@@ -220,7 +227,13 @@ export const IssueDetailPage: React.FC = () => {
 
               <div>
                 <p className="text-slate-400 font-semibold mb-1">Reporting Citizen</p>
-                <p className="font-semibold text-navy-900">{complaint.citizen_name}</p>
+                <p className="font-semibold text-navy-900">
+                  {user && (user.role === 'admin' || user.role === 'staff' || user.id === complaint.citizen_id)
+                    ? complaint.citizen_name
+                    : complaint.citizen_name
+                    ? `${complaint.citizen_name.split(' ')[0]} (Verified Resident)`
+                    : 'Verified Resident'}
+                </p>
               </div>
 
               <div>
