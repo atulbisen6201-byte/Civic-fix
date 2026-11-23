@@ -575,4 +575,146 @@ router.post('/escalate-sla', requireAuth, requireRole(['admin']), async (req, re
   }
 });
 
+// PATCH /api/issues/bulk-status - Bulk status update on multiple complaints (Admin only)
+router.patch('/bulk-status', requireAuth, requireRole(['admin']), async (req, res, next) => {
+  try {
+    const { complaint_ids, status, reason } = req.body;
+
+    if (!Array.isArray(complaint_ids) || complaint_ids.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'complaint_ids must be a non-empty array of complaint identifiers.'
+      });
+    }
+
+    const permittedStatuses = ['reported', 'under_review', 'assigned', 'in_progress', 'resolved', 'rejected', 'reopened'];
+    if (!status || !permittedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status. Permitted statuses: ${permittedStatuses.join(', ')}`
+      });
+    }
+
+    if (status === 'rejected' && (!reason || !reason.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'A rejection reason is required when bulk rejecting complaints.'
+      });
+    }
+
+    const uniqueIds = Array.from(new Set(complaint_ids));
+    const results = [];
+    let succeeded = 0;
+    let failed = 0;
+    let skipped = 0;
+    const nowIso = new Date().toISOString();
+
+    for (const id of uniqueIds) {
+      const issue = issuesStore.find(i => i.id === id || i.ticket_number === id);
+      if (!issue) {
+        failed++;
+        results.push({
+          id,
+          status: 'failed',
+          error: 'Complaint not found.'
+        });
+        continue;
+      }
+
+      if (issue.status === status) {
+        skipped++;
+        results.push({
+          id: issue.id,
+          ticket_number: issue.ticket_number,
+          status: 'skipped',
+          message: `Complaint is already in "${status}" status.`
+        });
+        continue;
+      }
+
+      const oldStatus = issue.status;
+      issue.status = status;
+      issue.updated_at = nowIso;
+      if (status === 'resolved') issue.resolved_at = nowIso;
+      if (status === 'rejected') {
+        issue.rejected_at = nowIso;
+        issue.rejection_reason = reason.trim();
+      }
+
+      if (!issue.timeline) issue.timeline = [];
+      issue.timeline.push({
+        id: `t-bulk-status-${Date.now()}-${issue.id}`,
+        complaint_id: issue.id,
+        status,
+        title: `Bulk Status Transition: ${status.replace('_', ' ').toUpperCase()}`,
+        description: reason || `Status updated from ${oldStatus} to ${status} via administrative bulk action`,
+        performed_by_name: req.user.name,
+        role: req.user.role,
+        timestamp: nowIso
+      });
+
+      // Citizen notification
+      notificationsStore.unshift({
+        id: `notif-bulk-status-${Date.now()}-${issue.id}`,
+        user_id: issue.citizen_id,
+        title: `Complaint Status Updated: ${status.replace('_', ' ').toUpperCase()}`,
+        message: `Your grievance ${issue.ticket_number} status was updated to ${status}. ${reason ? `Note: ${reason}` : ''}`,
+        complaint_id: issue.id,
+        ticket_number: issue.ticket_number,
+        read: false,
+        created_at: nowIso,
+        type: 'status_change'
+      });
+
+      // Sync Supabase if configured
+      if (isSupabaseConfigured && supabase) {
+        try {
+          await supabase.from('issues').update({
+            status,
+            resolved_at: status === 'resolved' ? nowIso : issue.resolved_at,
+            rejected_at: status === 'rejected' ? nowIso : issue.rejected_at,
+            rejection_reason: status === 'rejected' ? reason.trim() : issue.rejection_reason,
+            updated_at: nowIso
+          }).or(`id.eq.${issue.id},ticket_number.eq.${issue.ticket_number}`);
+
+          await supabase.from('issue_updates').insert([{
+            issue_id: issue.id,
+            old_status: oldStatus,
+            new_status: status,
+            title: `Bulk Status Updated to ${status}`,
+            description: reason || `Updated via admin bulk triage`,
+            performed_by: req.user.id,
+            performed_by_name: req.user.name,
+            role: req.user.role
+          }]);
+        } catch (dbErr) {
+          console.warn('Backend Supabase bulk status sync warning:', dbErr.message);
+        }
+      }
+
+      succeeded++;
+      results.push({
+        id: issue.id,
+        ticket_number: issue.ticket_number,
+        status: 'success',
+        message: `Status updated to ${status}`
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Bulk status update completed: ${succeeded} succeeded, ${failed} failed, ${skipped} skipped.`,
+      summary: {
+        total: uniqueIds.length,
+        succeeded,
+        failed,
+        skipped
+      },
+      results
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

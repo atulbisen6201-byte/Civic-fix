@@ -6,6 +6,8 @@ import {
   CategoryConfig, 
   StaffMember, 
   StaffInvitation,
+  BulkOperationResponse,
+  BulkOperationResultItem,
   User, 
   ComplaintComment, 
   ComplaintCategory, 
@@ -1913,6 +1915,239 @@ export class IssueService {
         newlyEscalated.length > 0
           ? `Successfully escalated ${newlyEscalated.length} overdue complaint(s) to Urgent priority.`
           : 'SLA Scan complete: No overdue complaints requiring escalation.',
+    };
+  }
+
+  // --- BULK TRIAGE & WORKFORCE ALLOCATION ---
+  static async bulkAssignStaff(
+    complaintIds: string[],
+    staffId: string,
+    department?: string,
+    deadlineHours: number = 24,
+    notes?: string,
+    adminName: string = 'Elena Rostova'
+  ): Promise<BulkOperationResponse> {
+    if (!complaintIds || complaintIds.length === 0) {
+      throw new Error('complaintIds must be a non-empty array.');
+    }
+
+    const allStaff = this.getStoredStaff();
+    const officer = allStaff.find((s) => s.id === staffId);
+    if (!officer) {
+      throw new Error('Selected staff officer was not found.');
+    }
+
+    if (officer.account_status === 'suspended' || officer.status === 'Suspended') {
+      throw new Error(`Cannot assign complaints to suspended officer ${officer.name}.`);
+    }
+
+    const assignedStaffName = officer.name;
+    const assignedDept = department || officer.department || 'Municipal Dept';
+    const targetDate = new Date(Date.now() + Number(deadlineHours) * 3600 * 1000).toISOString();
+    const nowIso = new Date().toISOString();
+
+    const uniqueIds = Array.from(new Set(complaintIds));
+    const complaints = await this.getComplaints();
+    const results: BulkOperationResultItem[] = [];
+    let succeeded = 0;
+    let failed = 0;
+
+    const updatedComplaints = complaints.map((c) => {
+      if (!uniqueIds.includes(c.id) && !uniqueIds.includes(c.ticket_number)) {
+        return c;
+      }
+
+      if (c.status === 'resolved' || c.status === 'rejected') {
+        failed++;
+        results.push({
+          id: c.id,
+          ticket_number: c.ticket_number,
+          status: 'failed',
+          error: `Complaint is already ${c.status}. Closed tickets cannot be reassigned.`,
+        });
+        return c;
+      }
+
+      succeeded++;
+      results.push({
+        id: c.id,
+        ticket_number: c.ticket_number,
+        status: 'success',
+        message: `Assigned to ${assignedStaffName}`,
+      });
+
+      const newTimeline: TimelineEvent[] = [
+        ...(c.timeline || []),
+        {
+          id: `t-bulk-${Date.now()}-${c.id}`,
+          complaint_id: c.id,
+          status: 'assigned',
+          title: 'Bulk Assignment to Staff',
+          description: notes || `Bulk dispatched to ${assignedStaffName} (${assignedDept}) with ${deadlineHours}h SLA`,
+          performed_by_name: adminName,
+          role: 'admin',
+          timestamp: nowIso,
+        },
+      ];
+
+      return {
+        ...c,
+        assigned_staff_id: officer.id,
+        assigned_staff_name: assignedStaffName,
+        assigned_department: assignedDept,
+        target_resolution_date: targetDate,
+        status: 'assigned' as ComplaintStatus,
+        updated_at: nowIso,
+        timeline: newTimeline,
+      };
+    });
+
+    // Check for IDs not present in dataset
+    for (const id of uniqueIds) {
+      if (!complaints.some((c) => c.id === id || c.ticket_number === id)) {
+        failed++;
+        results.push({
+          id,
+          status: 'failed',
+          error: 'Complaint not found in registry.',
+        });
+      }
+    }
+
+    if (succeeded > 0) {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedComplaints));
+
+      await this.logAuditEvent(
+        'Bulk Grievance Dispatch',
+        `Bulk assigned ${succeeded} complaints to ${assignedStaffName} (${assignedDept}) with ${deadlineHours}h SLA`,
+        { id: 'admin-01', name: adminName, role: 'admin' }
+      );
+
+      // Notify assigned staff
+      await this.pushNotification({
+        user_id: officer.id,
+        title: 'Batch Complaints Dispatched',
+        message: `You have been allocated ${succeeded} complaints in bulk dispatch.`,
+        type: 'assignment',
+      });
+    }
+
+    return {
+      success: true,
+      message: `Bulk assignment completed: ${succeeded} succeeded, ${failed} failed.`,
+      summary: {
+        total: uniqueIds.length,
+        succeeded,
+        failed,
+        skipped: 0,
+      },
+      results,
+    };
+  }
+
+  static async bulkUpdateStatus(
+    complaintIds: string[],
+    newStatus: ComplaintStatus,
+    reason?: string,
+    adminName: string = 'Elena Rostova'
+  ): Promise<BulkOperationResponse> {
+    if (!complaintIds || complaintIds.length === 0) {
+      throw new Error('complaintIds must be a non-empty array.');
+    }
+
+    if (newStatus === 'rejected' && (!reason || !reason.trim())) {
+      throw new Error('Rejection reason is mandatory when bulk rejecting complaints.');
+    }
+
+    const uniqueIds = Array.from(new Set(complaintIds));
+    const complaints = await this.getComplaints();
+    const results: BulkOperationResultItem[] = [];
+    let succeeded = 0;
+    let failed = 0;
+    let skipped = 0;
+    const nowIso = new Date().toISOString();
+
+    const updatedComplaints = complaints.map((c) => {
+      if (!uniqueIds.includes(c.id) && !uniqueIds.includes(c.ticket_number)) {
+        return c;
+      }
+
+      if (c.status === newStatus) {
+        skipped++;
+        results.push({
+          id: c.id,
+          ticket_number: c.ticket_number,
+          status: 'skipped',
+          message: `Already in status "${newStatus}".`,
+        });
+        return c;
+      }
+
+      succeeded++;
+      results.push({
+        id: c.id,
+        ticket_number: c.ticket_number,
+        status: 'success',
+        message: `Status updated to ${newStatus}`,
+      });
+
+      const oldStatus = c.status;
+      const newTimeline: TimelineEvent[] = [
+        ...(c.timeline || []),
+        {
+          id: `t-bulk-status-${Date.now()}-${c.id}`,
+          complaint_id: c.id,
+          status: newStatus,
+          title: `Bulk Status Transition: ${newStatus.replace('_', ' ').toUpperCase()}`,
+          description: reason || `Status updated from ${oldStatus} to ${newStatus} via administrative bulk action`,
+          performed_by_name: adminName,
+          role: 'admin',
+          timestamp: nowIso,
+        },
+      ];
+
+      return {
+        ...c,
+        status: newStatus,
+        resolved_at: newStatus === 'resolved' ? nowIso : c.resolved_at,
+        rejected_at: newStatus === 'rejected' ? nowIso : c.rejected_at,
+        rejection_reason: newStatus === 'rejected' ? reason?.trim() : c.rejection_reason,
+        updated_at: nowIso,
+        timeline: newTimeline,
+      };
+    });
+
+    for (const id of uniqueIds) {
+      if (!complaints.some((c) => c.id === id || c.ticket_number === id)) {
+        failed++;
+        results.push({
+          id,
+          status: 'failed',
+          error: 'Complaint not found in registry.',
+        });
+      }
+    }
+
+    if (succeeded > 0) {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedComplaints));
+
+      await this.logAuditEvent(
+        'Bulk Status Transition',
+        `Bulk updated ${succeeded} complaints to status "${newStatus}"`,
+        { id: 'admin-01', name: adminName, role: 'admin' }
+      );
+    }
+
+    return {
+      success: true,
+      message: `Bulk status update completed: ${succeeded} succeeded, ${failed} failed, ${skipped} skipped.`,
+      summary: {
+        total: uniqueIds.length,
+        succeeded,
+        failed,
+        skipped,
+      },
+      results,
     };
   }
 

@@ -17,13 +17,17 @@ import {
   Building2,
   Calendar,
   MapPin,
-  RotateCcw
+  RotateCcw,
+  X,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 import { IssueService } from '../../services/issues.service';
 import { Complaint, ComplaintStatus, ComplaintPriority, ComplaintCategory } from '../../types';
 import { StatusBadge, PriorityBadge, CategoryBadge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
+import { Modal } from '../../components/common/Modal';
 import { Pagination } from '../../components/common/Pagination';
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
@@ -74,6 +78,108 @@ export const AdminComplaintsPage: React.FC = () => {
       alert(err.message || 'SLA scan failed');
     } finally {
       setIsScanningSla(false);
+    }
+  };
+
+  // Multi-select & Bulk Action State
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkAssignModalOpen, setBulkAssignModalOpen] = useState(false);
+  const [bulkStaffId, setBulkStaffId] = useState('');
+  const [bulkDepartment, setBulkDepartment] = useState(MUNICIPAL_DEPARTMENTS[0]);
+  const [bulkDeadlinePreset, setBulkDeadlinePreset] = useState(24);
+  const [bulkNotes, setBulkNotes] = useState('');
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [bulkRejectModalOpen, setBulkRejectModalOpen] = useState(false);
+  const [bulkRejectReason, setBulkRejectReason] = useState('');
+
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectAllOnPage = () => {
+    const pageIds = paginatedComplaints.map((c) => c.id);
+    const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+    if (allOnPageSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds([]);
+  };
+
+  const handleExecuteBulkAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bulkStaffId || selectedIds.length === 0) return;
+    setIsBulkProcessing(true);
+    try {
+      const res = await IssueService.bulkAssignStaff(
+        selectedIds,
+        bulkStaffId,
+        bulkDepartment,
+        bulkDeadlinePreset,
+        bulkNotes
+      );
+      await loadData();
+      setSelectedIds([]);
+      setBulkAssignModalOpen(false);
+      setSlaScanMessage(res.message);
+      setTimeout(() => setSlaScanMessage(null), 5000);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Bulk assignment failed');
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  };
+
+  const handleExecuteBulkStatus = async (status: ComplaintStatus) => {
+    if (selectedIds.length === 0) return;
+    if (status === 'rejected') {
+      setBulkRejectModalOpen(true);
+      return;
+    }
+
+    setIsBulkProcessing(true);
+    try {
+      const res = await IssueService.bulkUpdateStatus(selectedIds, status);
+      await loadData();
+      setSelectedIds([]);
+      setSlaScanMessage(res.message);
+      setTimeout(() => setSlaScanMessage(null), 5000);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Bulk status update failed');
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  };
+
+  const handleExecuteBulkReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bulkRejectReason.trim() || selectedIds.length === 0) return;
+    setIsBulkProcessing(true);
+    try {
+      const res = await IssueService.bulkUpdateStatus(
+        selectedIds,
+        'rejected',
+        bulkRejectReason.trim()
+      );
+      await loadData();
+      setSelectedIds([]);
+      setBulkRejectModalOpen(false);
+      setBulkRejectReason('');
+      setSlaScanMessage(res.message);
+      setTimeout(() => setSlaScanMessage(null), 5000);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Bulk rejection failed');
+    } finally {
+      setIsBulkProcessing(false);
     }
   };
 
@@ -514,6 +620,18 @@ export const AdminComplaintsPage: React.FC = () => {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase font-bold tracking-wider">
+                <th className="py-3.5 px-3 w-10 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all complaints on current page"
+                    checked={
+                      paginatedComplaints.length > 0 &&
+                      paginatedComplaints.every((c) => selectedIds.includes(c.id))
+                    }
+                    onChange={handleSelectAllOnPage}
+                    className="w-4 h-4 rounded border-slate-300 text-forest-800 focus:ring-forest-600 cursor-pointer"
+                  />
+                </th>
                 <th className="py-3.5 px-4">Ticket & Title</th>
                 <th className="py-3.5 px-4">Category</th>
                 <th className="py-3.5 px-4">Priority</th>
@@ -526,7 +644,7 @@ export const AdminComplaintsPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {paginatedComplaints.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
                     <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                     No grievance records match the current filter selection.
                   </td>
@@ -536,7 +654,21 @@ export const AdminComplaintsPage: React.FC = () => {
                   const isOverdue = IssueService.isComplaintOverdue(item);
 
                   return (
-                    <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr
+                      key={item.id}
+                      className={`hover:bg-slate-50/70 transition-colors ${
+                        selectedIds.includes(item.id) ? 'bg-forest-50/30' : ''
+                      }`}
+                    >
+                      <td className="py-3.5 px-3 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select complaint ${item.ticket_number}`}
+                          checked={selectedIds.includes(item.id)}
+                          onChange={() => handleToggleSelect(item.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-forest-800 focus:ring-forest-600 cursor-pointer"
+                        />
+                      </td>
                       {/* Ticket & Title */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -687,6 +819,209 @@ export const AdminComplaintsPage: React.FC = () => {
             />
           </div>
         </ConfirmationModal>
+      )}
+
+      {/* Floating Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-navy-900 text-white rounded-2xl shadow-2xl px-5 py-3 border border-slate-700 flex flex-wrap items-center gap-3 animate-in fade-in slide-in-from-bottom-5">
+          <div className="flex items-center gap-2 pr-3 border-r border-slate-700">
+            <span className="w-6 h-6 rounded-full bg-forest-600 text-white font-mono font-bold text-xs flex items-center justify-center">
+              {selectedIds.length}
+            </span>
+            <span className="text-xs font-semibold whitespace-nowrap">
+              {selectedIds.length === 1 ? '1 issue selected' : `${selectedIds.length} issues selected`}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs py-1.5"
+              onClick={() => setBulkAssignModalOpen(true)}
+              disabled={isBulkProcessing}
+              leftIcon={<UserCheck className="w-3.5 h-3.5" />}
+            >
+              Assign Officer
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 border-blue-400/30 text-xs py-1.5"
+              onClick={() => handleExecuteBulkStatus('in_progress')}
+              disabled={isBulkProcessing}
+              leftIcon={<Clock className="w-3.5 h-3.5" />}
+            >
+              In Progress
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border-emerald-400/30 text-xs py-1.5"
+              onClick={() => handleExecuteBulkStatus('resolved')}
+              disabled={isBulkProcessing}
+              leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+            >
+              Resolve All
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="bg-rose-600/30 hover:bg-rose-600/50 text-rose-200 border-rose-400/30 text-xs py-1.5"
+              onClick={() => setBulkRejectModalOpen(true)}
+              disabled={isBulkProcessing}
+              leftIcon={<ShieldAlert className="w-3.5 h-3.5" />}
+            >
+              Reject
+            </Button>
+
+            <button
+              type="button"
+              onClick={handleClearSelection}
+              className="text-slate-400 hover:text-white p-1 rounded-lg ml-1 text-xs"
+              title="Deselect all"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Assign Modal */}
+      {bulkAssignModalOpen && (
+        <Modal
+          isOpen={bulkAssignModalOpen}
+          onClose={() => setBulkAssignModalOpen(false)}
+          title={`Bulk Dispatch (${selectedIds.length} Complaints)`}
+          description="Allocate the selected grievances to a departmental field officer with an SLA deadline."
+          maxWidth="md"
+        >
+          <form onSubmit={handleExecuteBulkAssign} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Target Department</label>
+              <select
+                value={bulkDepartment}
+                onChange={(e) => {
+                  setBulkDepartment(e.target.value);
+                  const firstInDept = staffMembers.find((s) => s.department === e.target.value);
+                  setBulkStaffId(firstInDept?.id || '');
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+              >
+                {MUNICIPAL_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Assign to Officer</label>
+              <select
+                value={bulkStaffId}
+                onChange={(e) => setBulkStaffId(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+                required
+              >
+                <option value="">-- Choose Assigned Officer --</option>
+                {staffMembers
+                  .filter((s) => s.department === bulkDepartment || bulkDepartment === 'all')
+                  .map((s) => {
+                    const isSusp = s.account_status === 'suspended' || s.status === 'Suspended';
+                    return (
+                      <option key={s.id} value={s.id} disabled={isSusp}>
+                        {s.name} ({s.role}) • {isSusp ? 'SUSPENDED - CANNOT ASSIGN' : s.status}
+                      </option>
+                    );
+                  })}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">SLA Deadline Hours</label>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {[12, 24, 48, 72].map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setBulkDeadlinePreset(h)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      bulkDeadlinePreset === h
+                        ? 'bg-forest-800 text-white border-forest-800'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {h}h SLA
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Operational Instructions (Optional)</label>
+              <textarea
+                rows={2}
+                value={bulkNotes}
+                onChange={(e) => setBulkNotes(e.target.value)}
+                placeholder="Batch triage notes for the field officer..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button variant="outline" size="sm" type="button" onClick={() => setBulkAssignModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" type="submit" isLoading={isBulkProcessing} disabled={!bulkStaffId}>
+                Confirm Batch Dispatch
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Bulk Reject Modal */}
+      {bulkRejectModalOpen && (
+        <Modal
+          isOpen={bulkRejectModalOpen}
+          onClose={() => setBulkRejectModalOpen(false)}
+          title={`Reject ${selectedIds.length} Selected Complaints`}
+          description="Provide a formal municipal rejection reason explaining why these complaints cannot be redressed."
+          maxWidth="md"
+        >
+          <form onSubmit={handleExecuteBulkReject} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-navy-900 mb-1">Formal Reason for Rejection *</label>
+              <textarea
+                rows={3}
+                required
+                value={bulkRejectReason}
+                onChange={(e) => setBulkRejectReason(e.target.value)}
+                placeholder="e.g. Duplicate reports, invalid municipal jurisdiction, or insufficient location details..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-forest-600"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button variant="outline" size="sm" type="button" onClick={() => setBulkRejectModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                type="submit"
+                isLoading={isBulkProcessing}
+                disabled={!bulkRejectReason.trim()}
+              >
+                Confirm Bulk Rejection
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

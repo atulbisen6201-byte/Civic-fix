@@ -439,4 +439,171 @@ router.post('/assign', requireAuth, requireRole(['admin']), async (req, res, nex
   }
 });
 
+// POST /api/staff/bulk-assign - Bulk assign multiple complaints to a staff member (Admin only)
+router.post('/bulk-assign', requireAuth, requireRole(['admin']), async (req, res, next) => {
+  try {
+    const { complaint_ids, staff_id, department, deadline_hours = 24, notes } = req.body;
+
+    if (!Array.isArray(complaint_ids) || complaint_ids.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'complaint_ids must be a non-empty array of complaint identifiers.'
+      });
+    }
+
+    if (!staff_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'staff_id is required.'
+      });
+    }
+
+    const staff = staffMembers.find(s => s.id === staff_id);
+    if (!staff) {
+      return res.status(404).json({
+        success: false,
+        message: 'Staff member not found.'
+      });
+    }
+
+    // Suspension check: cannot assign complaints to suspended staff
+    if (staff.account_status === 'suspended' || staff.status === 'Suspended') {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot assign tickets to suspended officer ${staff.name}.`
+      });
+    }
+
+    const assignedStaffName = staff.name;
+    const assignedDept = department || staff.department || 'Municipal Dept';
+    const targetDate = new Date(Date.now() + Number(deadline_hours) * 3600 * 1000).toISOString();
+    const nowIso = new Date().toISOString();
+
+    // Deduplicate IDs
+    const uniqueIds = Array.from(new Set(complaint_ids));
+    const results = [];
+    let succeeded = 0;
+    let failed = 0;
+
+    for (const id of uniqueIds) {
+      const issue = issuesStore.find(i => i.id === id || i.ticket_number === id);
+      if (!issue) {
+        failed++;
+        results.push({
+          id,
+          status: 'failed',
+          error: 'Complaint not found.'
+        });
+        continue;
+      }
+
+      if (issue.status === 'resolved' || issue.status === 'rejected') {
+        failed++;
+        results.push({
+          id,
+          ticket_number: issue.ticket_number,
+          status: 'failed',
+          error: `Complaint is already ${issue.status}. Cannot assign closed grievance.`
+        });
+        continue;
+      }
+
+      // Execute assignment
+      issue.assigned_staff_id = staff.id;
+      issue.assigned_staff_name = assignedStaffName;
+      issue.assigned_department = assignedDept;
+      issue.target_resolution_date = targetDate;
+      issue.status = 'assigned';
+      issue.updated_at = nowIso;
+
+      if (!issue.timeline) issue.timeline = [];
+      issue.timeline.push({
+        id: `t-bulk-${Date.now()}-${issue.id}`,
+        complaint_id: issue.id,
+        status: 'assigned',
+        title: 'Bulk Assignment to Staff',
+        description: notes || `Bulk assigned to ${assignedStaffName} (${assignedDept}) with ${deadline_hours}h SLA`,
+        performed_by_name: req.user.name,
+        role: req.user.role,
+        timestamp: nowIso
+      });
+
+      // Citizen notification
+      notificationsStore.unshift({
+        id: `notif-bulk-${Date.now()}-${issue.id}-c`,
+        user_id: issue.citizen_id,
+        title: 'Field Officer Assigned',
+        message: `Your complaint ${issue.ticket_number} was assigned to ${assignedStaffName} (${assignedDept}).`,
+        complaint_id: issue.id,
+        ticket_number: issue.ticket_number,
+        read: false,
+        created_at: nowIso,
+        type: 'assignment'
+      });
+
+      // Sync Supabase if configured
+      if (isSupabaseConfigured && supabase) {
+        try {
+          await supabase.from('issues').update({
+            assigned_staff_id: staff.id,
+            assigned_staff_name: assignedStaffName,
+            assigned_department: assignedDept,
+            status: 'assigned',
+            target_resolution_date: targetDate,
+            updated_at: nowIso
+          }).or(`id.eq.${issue.id},ticket_number.eq.${issue.ticket_number}`);
+
+          await supabase.from('issue_updates').insert([{
+            issue_id: issue.id,
+            old_status: 'reported',
+            new_status: 'assigned',
+            title: `Assigned to ${assignedDept}`,
+            description: notes || `Bulk assigned to ${assignedStaffName}`,
+            performed_by: req.user.id,
+            performed_by_name: req.user.name,
+            role: req.user.role
+          }]);
+        } catch (dbErr) {
+          console.warn('Backend Supabase bulk assignment sync warning:', dbErr.message);
+        }
+      }
+
+      succeeded++;
+      results.push({
+        id: issue.id,
+        ticket_number: issue.ticket_number,
+        status: 'success',
+        message: `Assigned to ${assignedStaffName}`
+      });
+    }
+
+    // Consolidated notification to assigned staff
+    if (succeeded > 0) {
+      notificationsStore.unshift({
+        id: `notif-bulk-${Date.now()}-staff`,
+        user_id: staff.id,
+        title: 'Batch Complaints Dispatched',
+        message: `You have been assigned ${succeeded} complaints in batch allocation.`,
+        read: false,
+        created_at: nowIso,
+        type: 'assignment'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Bulk assignment completed: ${succeeded} succeeded, ${failed} failed.`,
+      summary: {
+        total: uniqueIds.length,
+        succeeded,
+        failed,
+        skipped: 0
+      },
+      results
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
