@@ -62,7 +62,13 @@ export const LandingPage: React.FC = () => {
 
   const handleReportClick = () => {
     if (user) {
-      navigate('/citizen/report');
+      if (user.role === 'staff') {
+        navigate('/staff/dashboard');
+      } else if (user.role === 'admin') {
+        navigate('/admin/dashboard');
+      } else {
+        navigate('/citizen/report');
+      }
     } else {
       navigate('/login?redirect=/citizen/report');
     }

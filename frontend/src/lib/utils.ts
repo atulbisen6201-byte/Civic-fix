@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { ComplaintCategory, ComplaintPriority, ComplaintStatus } from '../types';
+import { ComplaintCategory, ComplaintPriority, ComplaintStatus, UserRole } from '../types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -132,3 +132,53 @@ export function getCategoryIconName(category: ComplaintCategory): string {
       return 'AlertCircle';
   }
 }
+
+/**
+ * Resolves a safe, role-authorized redirect destination path.
+ * Prevents cross-role redirection leaks, unauthorized 403 flashes, and open-redirect vulnerabilities.
+ */
+export function getSafeRedirectPath(
+  redirect: string | null | undefined,
+  userRole: UserRole
+): string {
+  const defaultDashboard =
+    userRole === 'admin'
+      ? '/admin/dashboard'
+      : userRole === 'staff'
+      ? '/staff/dashboard'
+      : '/citizen/dashboard';
+
+  if (!redirect || typeof redirect !== 'string') {
+    return defaultDashboard;
+  }
+
+  // Clean path and reject empty, external protocol-relative, or auth-loop URLs
+  const cleanPath = redirect.trim();
+  if (
+    !cleanPath.startsWith('/') ||
+    cleanPath.startsWith('//') ||
+    cleanPath.startsWith('/login') ||
+    cleanPath.startsWith('/register')
+  ) {
+    return defaultDashboard;
+  }
+
+  // 1. Admin Portal routes -> ONLY role = 'admin'
+  if (cleanPath.startsWith('/admin')) {
+    return userRole === 'admin' ? cleanPath : defaultDashboard;
+  }
+
+  // 2. Staff Portal routes -> ONLY role = 'staff'
+  if (cleanPath.startsWith('/staff')) {
+    return userRole === 'staff' ? cleanPath : defaultDashboard;
+  }
+
+  // 3. Citizen Portal routes -> ONLY role = 'citizen'
+  if (cleanPath.startsWith('/citizen') || cleanPath === '/report') {
+    return userRole === 'citizen' ? cleanPath : defaultDashboard;
+  }
+
+  // 4. Safe public routes (e.g. /explore, /map, /issues/123)
+  return cleanPath;
+}
+

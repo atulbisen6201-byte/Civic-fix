@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Logo } from '../../components/common/Logo';
+import { getSafeRedirectPath } from '../../lib/utils';
 
 export const RegisterPage: React.FC = () => {
   const { user, register } = useAuth();
@@ -42,15 +43,8 @@ export const RegisterPage: React.FC = () => {
   // Auto-redirect if already logged in
   useEffect(() => {
     if (user) {
-      if (redirectParam && redirectParam.startsWith('/')) {
-        navigate(redirectParam, { replace: true });
-      } else if (user.role === 'admin') {
-        navigate('/admin/dashboard', { replace: true });
-      } else if (user.role === 'staff') {
-        navigate('/staff/dashboard', { replace: true });
-      } else {
-        navigate('/citizen/dashboard', { replace: true });
-      }
+      const destination = getSafeRedirectPath(redirectParam, user.role);
+      navigate(destination, { replace: true });
     }
   }, [user, redirectParam, navigate]);
 
@@ -86,11 +80,8 @@ export const RegisterPage: React.FC = () => {
     setIsLoading(true);
     try {
       await register(name.trim(), email.trim(), password, phone.trim() || undefined);
-      if (redirectParam && redirectParam.startsWith('/')) {
-        navigate(redirectParam, { replace: true });
-      } else {
-        navigate('/citizen/dashboard', { replace: true });
-      }
+      const destination = getSafeRedirectPath(redirectParam, 'citizen');
+      navigate(destination, { replace: true });
     } catch (err: any) {
       setError(err?.message || 'Registration failed. Please try again.');
     } finally {

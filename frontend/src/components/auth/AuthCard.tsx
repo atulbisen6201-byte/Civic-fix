@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
 import { UserRole } from '../../types';
+import { getSafeRedirectPath } from '../../lib/utils';
 
 interface AuthCardProps {
   initialMode?: 'signin' | 'signup';
@@ -31,11 +32,21 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectParam = searchParams.get('redirect');
+  const roleParam = searchParams.get('role');
+
+  const initialRole: UserRole =
+    roleParam === 'admin' || roleParam === 'staff' || roleParam === 'citizen'
+      ? roleParam
+      : redirectParam?.startsWith('/admin')
+      ? 'admin'
+      : redirectParam?.startsWith('/staff')
+      ? 'staff'
+      : 'citizen';
 
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('citizen');
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -59,15 +70,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
   // Auto-redirect if already logged in: Never show auth form to an authenticated user!
   useEffect(() => {
     if (user) {
-      if (redirectParam && redirectParam.startsWith('/')) {
-        navigate(redirectParam, { replace: true });
-      } else if (user.role === 'admin') {
-        navigate('/admin/dashboard', { replace: true });
-      } else if (user.role === 'staff') {
-        navigate('/staff/dashboard', { replace: true });
-      } else {
-        navigate('/citizen/dashboard', { replace: true });
-      }
+      const destination = getSafeRedirectPath(redirectParam, user.role);
+      navigate(destination, { replace: true });
     }
   }, [user, redirectParam, navigate]);
 
@@ -98,16 +102,9 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
       try {
         const loggedIn = await login(email, password, role);
 
-        // Redirect based on the authenticated role
-        if (redirectParam && redirectParam.startsWith('/')) {
-          navigate(redirectParam, { replace: true });
-        } else if (loggedIn.role === 'admin') {
-          navigate('/admin/dashboard', { replace: true });
-        } else if (loggedIn.role === 'staff') {
-          navigate('/staff/dashboard', { replace: true });
-        } else {
-          navigate('/citizen/dashboard', { replace: true });
-        }
+        // Safely redirect based on verified authenticated role
+        const destination = getSafeRedirectPath(redirectParam, loggedIn.role);
+        navigate(destination, { replace: true });
       } catch (err: any) {
         setError(err?.message || 'Authentication failed. Please verify your credentials.');
       } finally {
@@ -126,11 +123,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin' }) =>
       setIsLoading(true);
       try {
         await register(name, email, password, phone);
-        if (redirectParam && redirectParam.startsWith('/')) {
-          navigate(redirectParam, { replace: true });
-        } else {
-          navigate('/citizen/dashboard', { replace: true });
-        }
+        const destination = getSafeRedirectPath(redirectParam, 'citizen');
+        navigate(destination, { replace: true });
       } catch (err: any) {
         setError(err?.message || 'Registration failed. Please try again.');
       } finally {
