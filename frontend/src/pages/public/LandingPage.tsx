@@ -35,7 +35,6 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Card, CardContent } from '../../components/common/Card';
 import { StatusBadge } from '../../components/common/Badge';
-import { CATEGORY_STATS } from '../../services/mockData';
 import { IssueService } from '../../services/issues.service';
 import { Complaint } from '../../types';
 import { formatDate } from '../../lib/utils';
@@ -69,11 +68,31 @@ export const LandingPage: React.FC = () => {
     }
   };
 
-  // Real data figures with fallback demo indicator
-  const totalReported = complaints.length > 0 ? 1420 + complaints.length : 1420;
-  const totalResolved = complaints.length > 0 ? 1338 + complaints.filter(c => c.status === 'resolved').length : 1338;
-  const activeCitizens = 4250;
+  // Real figures calculated directly from complaints
+  const totalReported = complaints.length;
+  const totalResolved = complaints.filter(c => c.status === 'resolved').length;
+  const uniqueCitizens = new Set(complaints.map(c => c.citizen_id || c.citizen_email || c.citizen_name).filter(Boolean)).size;
+  const activeCitizens = uniqueCitizens;
   const totalCategories = 9;
+
+  const dynamicCategoryStats = [
+    'Roads and Footpaths',
+    'Garbage and Cleanliness',
+    'Water Supply',
+    'Drainage and Sewage',
+    'Streetlights and Public Electricity',
+    'Parks and Public Facilities',
+    'Traffic and Public Safety',
+    'Environment and Fallen Trees',
+    'Other Civic Issues',
+  ].map((catName) => {
+    const matching = complaints.filter((c) => c.category === catName);
+    return {
+      category: catName,
+      count: matching.length,
+      resolvedCount: matching.filter((c) => c.status === 'resolved').length,
+    };
+  });
 
   const categoryIcons: Record<string, React.ReactNode> = {
     'Roads and Footpaths': <Construction className="w-5 h-5 text-[#176B65]" />,
@@ -281,7 +300,7 @@ export const LandingPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-          {CATEGORY_STATS.map((cat) => {
+          {dynamicCategoryStats.map((cat) => {
             return (
               <Link
                 key={cat.category}

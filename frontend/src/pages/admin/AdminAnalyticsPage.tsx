@@ -77,16 +77,32 @@ export const AdminAnalyticsPage: React.FC = () => {
     resolved: data.resolved,
   }));
 
-  // Daily intake trends
-  const trendsData = [
-    { day: 'Mon', reported: 14, resolved: 11 },
-    { day: 'Tue', reported: 19, resolved: 15 },
-    { day: 'Wed', reported: 22, resolved: 20 },
-    { day: 'Thu', reported: 17, resolved: 18 },
-    { day: 'Fri', reported: 26, resolved: 21 },
-    { day: 'Sat', reported: 12, resolved: 14 },
-    { day: 'Sun', reported: 9, resolved: 10 },
-  ];
+  // Dynamic daily intake trends
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const dayStats: Record<string, { intake: number; resolved: number }> = {
+    Mon: { intake: 0, resolved: 0 },
+    Tue: { intake: 0, resolved: 0 },
+    Wed: { intake: 0, resolved: 0 },
+    Thu: { intake: 0, resolved: 0 },
+    Fri: { intake: 0, resolved: 0 },
+    Sat: { intake: 0, resolved: 0 },
+    Sun: { intake: 0, resolved: 0 },
+  };
+  complaints.forEach((c) => {
+    const day = days[new Date(c.created_at).getDay()];
+    if (dayStats[day]) dayStats[day].intake += 1;
+    if (c.status === 'resolved' && (c.resolved_at || c.updated_at)) {
+      const resDay = days[new Date(c.resolved_at || c.updated_at).getDay()];
+      if (dayStats[resDay]) dayStats[resDay].resolved += 1;
+    }
+  });
+
+  const trendsData = weekdayOrder.map((day) => ({
+    day,
+    reported: dayStats[day].intake,
+    resolved: dayStats[day].resolved,
+  }));
 
   // Export Analytics CSV
   const handleExportReport = () => {
@@ -115,6 +131,29 @@ export const AdminAnalyticsPage: React.FC = () => {
   const resolvedCount = complaints.filter((c) => c.status === 'resolved').length;
   const resolutionPercentage = complaints.length > 0 ? Math.round((resolvedCount / complaints.length) * 100) : 0;
 
+  // Dynamic calculations from actual complaints
+  const resolvedWithTimestamps = complaints.filter(
+    (c) => c.status === 'resolved' && (c.resolved_at || c.updated_at) && c.created_at
+  );
+  const avgResolutionHours = resolvedWithTimestamps.length > 0
+    ? (
+        resolvedWithTimestamps.reduce((acc, c) => {
+          const end = new Date(c.resolved_at || c.updated_at).getTime();
+          const start = new Date(c.created_at).getTime();
+          return acc + Math.max(0, end - start);
+        }, 0) / (resolvedWithTimestamps.length * 3600000)
+      ).toFixed(1)
+    : null;
+
+  const ratings = complaints
+    .filter((c) => typeof c.feedback_rating === 'number' && c.feedback_rating > 0)
+    .map((c) => c.feedback_rating as number);
+  const avgRating = ratings.length > 0
+    ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1)
+    : null;
+
+  const activeWardsCount = Object.keys(wardMap).length;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
@@ -142,15 +181,22 @@ export const AdminAnalyticsPage: React.FC = () => {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="p-5 border-slate-200 bg-white">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Avg Time to Resolution</p>
-          <h3 className="text-2xl font-extrabold text-navy-900 mt-2">21.4 hrs</h3>
+          <h3 className="text-2xl font-extrabold text-navy-900 mt-2">
+            {avgResolutionHours !== null ? `${avgResolutionHours} hrs` : 'N/A'}
+          </h3>
           <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Within mandated 24h SLA
+            <CheckCircle2 className="w-3 h-3" />
+            {avgResolutionHours !== null ? 'Within municipal SLA metric' : 'No resolved records yet'}
           </p>
         </Card>
         <Card className="p-5 border-slate-200 bg-white">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Citizen Satisfaction</p>
-          <h3 className="text-2xl font-extrabold text-navy-900 mt-2">4.7 / 5.0</h3>
-          <p className="text-[11px] text-emerald-600 font-semibold mt-1">Based on 820 post-fix ratings</p>
+          <h3 className="text-2xl font-extrabold text-navy-900 mt-2">
+            {avgRating !== null ? `${avgRating} / 5.0` : 'N/A'}
+          </h3>
+          <p className="text-[11px] text-emerald-600 font-semibold mt-1">
+            {ratings.length > 0 ? `Based on ${ratings.length} post-fix ratings` : '0 citizen ratings submitted'}
+          </p>
         </Card>
         <Card className="p-5 border-slate-200 bg-white">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Overall Fix Compliance</p>
@@ -159,8 +205,10 @@ export const AdminAnalyticsPage: React.FC = () => {
         </Card>
         <Card className="p-5 border-slate-200 bg-white">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Active Wards Monitored</p>
-          <h3 className="text-2xl font-extrabold text-navy-900 mt-2">48 / 48</h3>
-          <p className="text-[11px] text-forest-700 font-semibold mt-1">100% municipal coverage</p>
+          <h3 className="text-2xl font-extrabold text-navy-900 mt-2">{activeWardsCount}</h3>
+          <p className="text-[11px] text-forest-700 font-semibold mt-1">
+            {activeWardsCount > 0 ? 'Active municipal coverage' : 'No ward incidents reported'}
+          </p>
         </Card>
       </div>
 

@@ -147,16 +147,32 @@ export const AdminDashboard: React.FC = () => {
     resolved: counts.resolved,
   }));
 
-  // Historical complaint trends
-  const trendsData = [
-    { day: 'Mon', intake: 14, resolved: 11 },
-    { day: 'Tue', intake: 19, resolved: 15 },
-    { day: 'Wed', intake: 22, resolved: 19 },
-    { day: 'Thu', intake: 18, resolved: 17 },
-    { day: 'Fri', intake: 25, resolved: 21 },
-    { day: 'Sat', intake: 12, resolved: 14 },
-    { day: 'Sun', intake: 9, resolved: 10 },
-  ];
+  // Dynamic complaint trends by weekday
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const dayStats: Record<string, { intake: number; resolved: number }> = {
+    Mon: { intake: 0, resolved: 0 },
+    Tue: { intake: 0, resolved: 0 },
+    Wed: { intake: 0, resolved: 0 },
+    Thu: { intake: 0, resolved: 0 },
+    Fri: { intake: 0, resolved: 0 },
+    Sat: { intake: 0, resolved: 0 },
+    Sun: { intake: 0, resolved: 0 },
+  };
+  complaints.forEach((c) => {
+    const day = days[new Date(c.created_at).getDay()];
+    if (dayStats[day]) dayStats[day].intake += 1;
+    if (c.status === 'resolved' && (c.resolved_at || c.updated_at)) {
+      const resDay = days[new Date(c.resolved_at || c.updated_at).getDay()];
+      if (dayStats[resDay]) dayStats[resDay].resolved += 1;
+    }
+  });
+
+  const trendsData = weekdayOrder.map((day) => ({
+    day,
+    intake: dayStats[day].intake,
+    resolved: dayStats[day].resolved,
+  }));
 
   if (isLoading) {
     return <LoadingSpinner fullPage message="Loading municipal command center analytics..." />;
@@ -585,25 +601,32 @@ export const AdminDashboard: React.FC = () => {
                 </Link>
               </div>
 
-              <div className="space-y-2.5">
-                {auditLogs.slice(0, 4).map((log) => (
-                  <div key={log.id} className="p-2.5 rounded-xl bg-surface-soft border border-slate-100 text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-navy-900 text-[11px]">{log.action}</span>
-                      <span className="text-[10px] text-slate-400">{formatDate(log.timestamp)}</span>
+              {auditLogs.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-500">
+                  <CheckCircle2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  No administrative operations logged yet.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {auditLogs.slice(0, 4).map((log) => (
+                    <div key={log.id} className="p-2.5 rounded-xl bg-surface-soft border border-slate-100 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-navy-900 text-[11px]">{log.action}</span>
+                        <span className="text-[10px] text-slate-400">{formatDate(log.timestamp)}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 line-clamp-2">{log.details}</p>
+                      <div className="flex items-center justify-between pt-1 text-[10px] text-slate-500">
+                        <span>By {log.actor_name} ({log.actor_role})</span>
+                        {log.complaint_id && (
+                          <Link to={`/admin/complaints/${log.complaint_id}`} className="font-mono text-forest-800 font-bold hover:underline">
+                            {log.ticket_number || 'View Ticket'}
+                          </Link>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-600 line-clamp-2">{log.details}</p>
-                    <div className="flex items-center justify-between pt-1 text-[10px] text-slate-500">
-                      <span>By {log.actor_name} ({log.actor_role})</span>
-                      {log.complaint_id && (
-                        <Link to={`/admin/complaints/${log.complaint_id}`} className="font-mono text-forest-800 font-bold hover:underline">
-                          {log.ticket_number || 'View Ticket'}
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <Link

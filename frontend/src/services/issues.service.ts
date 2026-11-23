@@ -198,83 +198,23 @@ export class IssueService {
   private static getStoredComplaints(): Complaint[] {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!saved) {
-      // Enrich initial complaints with default timeline if missing
-      const enriched = INITIAL_COMPLAINTS.map((c) => ({
-        ...c,
-        images: c.images || (c.image_url ? [c.image_url] : []),
-        timeline: c.timeline || [
-          {
-            id: `tl-1-${c.id}`,
-            complaint_id: c.id,
-            status: 'reported',
-            title: 'Complaint Registered',
-            description: `Grievance submitted by citizen with GPS location ${c.location.address}`,
-            performed_by_name: c.citizen_name,
-            role: 'citizen' as const,
-            timestamp: c.created_at,
-          },
-          ...(c.status !== 'reported' && c.status !== 'pending'
-            ? [
-                {
-                  id: `tl-2-${c.id}`,
-                  complaint_id: c.id,
-                  status: 'under_review' as const,
-                  title: 'Under Municipal Review',
-                  description: 'Triaged by central municipal operations and validated for safety hazard.',
-                  performed_by_name: 'Elena Rostova',
-                  role: 'admin' as const,
-                  timestamp: new Date(new Date(c.created_at).getTime() + 3600000).toISOString(),
-                },
-                {
-                  id: `tl-3-${c.id}`,
-                  complaint_id: c.id,
-                  status: 'assigned' as const,
-                  title: `Assigned to ${c.assigned_department || 'PWD'}`,
-                  description: `Assigned to field officer ${c.assigned_staff_name || 'Field Inspector'}`,
-                  performed_by_name: 'Elena Rostova',
-                  role: 'admin' as const,
-                  timestamp: new Date(new Date(c.created_at).getTime() + 7200000).toISOString(),
-                },
-              ]
-            : []),
-          ...(c.status === 'in_progress'
-            ? [
-                {
-                  id: `tl-4-${c.id}`,
-                  complaint_id: c.id,
-                  status: 'in_progress' as const,
-                  title: 'On-Site Work Commenced',
-                  description: 'Field workforce arrived with equipment and materials to commence repairs.',
-                  performed_by_name: c.assigned_staff_name || 'Vikram Patel',
-                  role: 'staff' as const,
-                  timestamp: c.updated_at,
-                },
-              ]
-            : []),
-          ...(c.status === 'resolved'
-            ? [
-                {
-                  id: `tl-5-${c.id}`,
-                  complaint_id: c.id,
-                  status: 'resolved' as const,
-                  title: 'Work Completed & Verified',
-                  description: c.resolution_notes || 'Physical inspection passed and photographic evidence verified.',
-                  performed_by_name: c.assigned_staff_name || 'Vikram Patel',
-                  role: 'staff' as const,
-                  timestamp: c.resolved_at || c.updated_at,
-                  attachment_url: c.resolution_evidence_url,
-                },
-              ]
-            : []),
-        ],
-      }));
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(enriched));
-      return enriched;
+      return [];
     }
     try {
-      return JSON.parse(saved);
+      const parsed: Complaint[] = JSON.parse(saved);
+      // Filter out legacy dummy mock complaint IDs so old sample records never appear
+      const legacyMockIds = new Set([
+        'comp-101', 'comp-102', 'comp-103', 'comp-104', 'comp-105',
+        'comp-106', 'comp-107', 'comp-108', 'comp-109',
+        'issue-1', 'issue-2', 'issue-3'
+      ]);
+      const sanitized = parsed.filter(c => !legacyMockIds.has(c.id) && !c.ticket_number?.startsWith('CF-2025-10'));
+      if (sanitized.length !== parsed.length) {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(sanitized));
+      }
+      return sanitized;
     } catch {
-      return INITIAL_COMPLAINTS;
+      return [];
     }
   }
 
@@ -998,46 +938,16 @@ export class IssueService {
     const saved = localStorage.getItem(NOTIFICATIONS_KEY);
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed: NotificationItem[] = JSON.parse(saved);
+        const legacyMockNotifIds = new Set(['notif-1', 'notif-2', 'notif-3']);
+        const sanitized = parsed.filter(n => !legacyMockNotifIds.has(n.id));
+        if (sanitized.length !== parsed.length) {
+          localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(sanitized));
+        }
+        return sanitized;
       } catch {}
     }
-    const defaultNotifs: NotificationItem[] = [
-      {
-        id: 'notif-1',
-        user_id: userId || 'citizen-01',
-        title: 'Complaint Resolved',
-        message: 'Your report regarding broken main pipeline (CF-2025-103) has been resolved by Water Supply & Sewerage Board.',
-        complaint_id: 'comp-103',
-        ticket_number: 'CF-2025-103',
-        read: false,
-        created_at: new Date(Date.now() - 7200000).toISOString(),
-        type: 'status_change',
-      },
-      {
-        id: 'notif-2',
-        user_id: userId || 'citizen-01',
-        title: 'Engineer Assigned',
-        message: 'Field Officer Vikram Patel (PWD) was assigned to inspect the pothole cluster near Metro Pillar 42.',
-        complaint_id: 'comp-101',
-        ticket_number: 'CF-2025-101',
-        read: false,
-        created_at: new Date(Date.now() - 86400000).toISOString(),
-        type: 'assignment',
-      },
-      {
-        id: 'notif-3',
-        user_id: userId || 'citizen-01',
-        title: 'Complaint Received',
-        message: 'Your streetlight outage complaint (CF-2025-105) has been received and routed to Electricity Dept.',
-        complaint_id: 'comp-105',
-        ticket_number: 'CF-2025-105',
-        read: true,
-        created_at: new Date(Date.now() - 259200000).toISOString(),
-        type: 'status_change',
-      },
-    ];
-    localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(defaultNotifs));
-    return defaultNotifs;
+    return [];
   }
 
   static async markNotificationRead(id: string): Promise<void> {
@@ -1287,42 +1197,7 @@ export class IssueService {
       }
     });
 
-    // Add administrative instructions & assignment notices
-    const systemNotifs: NotificationItem[] = [
-      {
-        id: 'staff-instr-1',
-        user_id: staffId || 'staff-01',
-        title: '📋 Administrative Operational Notice',
-        message: 'Municipal Commissioner Directive: All monsoon road-patching and pothole grievances must upload dual pre/post photographic evidence before closing.',
-        read: false,
-        created_at: new Date(Date.now() - 14400000).toISOString(),
-        type: 'instruction',
-      },
-      {
-        id: 'staff-instr-2',
-        user_id: staffId || 'staff-01',
-        title: '🔄 Reassigned Work Order',
-        message: 'Ticket CF-2025-101 was reassigned to your primary sector (Ward 24) following heavy vehicle traffic diversion.',
-        complaint_id: 'comp-101',
-        ticket_number: 'CF-2025-101',
-        read: true,
-        created_at: new Date(Date.now() - 86400000).toISOString(),
-        type: 'assignment',
-      },
-      {
-        id: 'staff-instr-3',
-        user_id: staffId || 'staff-01',
-        title: '👷 New Priority Assignment',
-        message: 'Emergency water main rupture on MG Road (CF-2025-103) assigned to your field squad. Priority: Urgent.',
-        complaint_id: 'comp-103',
-        ticket_number: 'CF-2025-103',
-        read: false,
-        created_at: new Date(Date.now() - 3600000).toISOString(),
-        type: 'assignment',
-      },
-    ];
-
-    const combined = [...staffNotifications, ...systemNotifs, ...all.filter(n => n.type === 'assignment')];
+    const combined = [...staffNotifications, ...all.filter(n => n.type === 'assignment')];
     // De-duplicate by ID
     const seen = new Set<string>();
     return combined.filter(n => {
@@ -1358,13 +1233,18 @@ export class IssueService {
   private static getStoredAuditLogs(): AuditLog[] {
     const saved = localStorage.getItem(AUDIT_LOGS_KEY);
     if (!saved) {
-      localStorage.setItem(AUDIT_LOGS_KEY, JSON.stringify(INITIAL_AUDIT_LOGS));
-      return INITIAL_AUDIT_LOGS;
+      return [];
     }
     try {
-      return JSON.parse(saved);
+      const parsed: AuditLog[] = JSON.parse(saved);
+      const legacyMockLogIds = new Set(['log-01', 'log-02', 'log-03', 'log-04', 'log-05']);
+      const sanitized = parsed.filter(l => !legacyMockLogIds.has(l.id));
+      if (sanitized.length !== parsed.length) {
+        localStorage.setItem(AUDIT_LOGS_KEY, JSON.stringify(sanitized));
+      }
+      return sanitized;
     } catch {
-      return INITIAL_AUDIT_LOGS;
+      return [];
     }
   }
 
@@ -1403,7 +1283,12 @@ export class IssueService {
       return INITIAL_STAFF_MEMBERS;
     }
     try {
-      return JSON.parse(saved);
+      const parsed: StaffMember[] = JSON.parse(saved);
+      return parsed.map(s => ({
+        ...s,
+        activeTicketsCount: 0,
+        resolvedTicketsCount: 0,
+      }));
     } catch {
       return INITIAL_STAFF_MEMBERS;
     }
@@ -1428,8 +1313,8 @@ export class IssueService {
 
       return {
         ...staff,
-        activeTicketsCount: activeCount > 0 ? activeCount : staff.activeTicketsCount,
-        resolvedTicketsCount: resolvedCount > 0 ? resolvedCount : staff.resolvedTicketsCount,
+        activeTicketsCount: activeCount,
+        resolvedTicketsCount: resolvedCount,
       };
     });
   }
@@ -1818,16 +1703,64 @@ export class IssueService {
       resolved: counts.resolved,
     }));
 
-    // Dynamic Intake Trends
-    const trends = [
-      { date: 'Mon', intake: Math.max(2, Math.round(total * 0.15)), resolved: Math.max(1, Math.round(resolved * 0.14)), overdueCount: 1 },
-      { date: 'Tue', intake: Math.max(3, Math.round(total * 0.18)), resolved: Math.max(2, Math.round(resolved * 0.18)), overdueCount: 2 },
-      { date: 'Wed', intake: Math.max(4, Math.round(total * 0.22)), resolved: Math.max(2, Math.round(resolved * 0.20)), overdueCount: 0 },
-      { date: 'Thu', intake: Math.max(2, Math.round(total * 0.16)), resolved: Math.max(3, Math.round(resolved * 0.22)), overdueCount: 1 },
-      { date: 'Fri', intake: Math.max(5, Math.round(total * 0.24)), resolved: Math.max(3, Math.round(resolved * 0.25)), overdueCount: overdue },
-      { date: 'Sat', intake: Math.max(1, Math.round(total * 0.08)), resolved: Math.max(1, Math.round(resolved * 0.12)), overdueCount: 0 },
-      { date: 'Sun', intake: Math.max(1, Math.round(total * 0.06)), resolved: Math.max(1, Math.round(resolved * 0.08)), overdueCount: 0 },
-    ];
+    // Dynamic Intake Trends per weekday
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const weekdayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const dayStats: Record<string, { intake: number; resolved: number; overdueCount: number }> = {
+      Mon: { intake: 0, resolved: 0, overdueCount: 0 },
+      Tue: { intake: 0, resolved: 0, overdueCount: 0 },
+      Wed: { intake: 0, resolved: 0, overdueCount: 0 },
+      Thu: { intake: 0, resolved: 0, overdueCount: 0 },
+      Fri: { intake: 0, resolved: 0, overdueCount: 0 },
+      Sat: { intake: 0, resolved: 0, overdueCount: 0 },
+      Sun: { intake: 0, resolved: 0, overdueCount: 0 },
+    };
+    complaints.forEach((c) => {
+      const day = days[new Date(c.created_at).getDay()];
+      if (dayStats[day]) {
+        dayStats[day].intake += 1;
+        if (this.isComplaintOverdue(c)) {
+          dayStats[day].overdueCount += 1;
+        }
+      }
+      if (c.status === 'resolved' && (c.resolved_at || c.updated_at)) {
+        const resDay = days[new Date(c.resolved_at || c.updated_at).getDay()];
+        if (dayStats[resDay]) {
+          dayStats[resDay].resolved += 1;
+        }
+      }
+    });
+
+    const trends = weekdayOrder.map((day) => ({
+      date: day,
+      intake: dayStats[day].intake,
+      resolved: dayStats[day].resolved,
+      overdueCount: dayStats[day].overdueCount,
+    }));
+
+    // Dynamic category stats derived directly from complaints
+    const categoryConfigMap: Record<string, { iconName: string; color: string }> = {
+      'Roads and Footpaths': { iconName: 'Construction', color: '#16a34a' },
+      'Garbage and Cleanliness': { iconName: 'Trash2', color: '#0d9488' },
+      'Water Supply': { iconName: 'Droplets', color: '#0284c7' },
+      'Drainage and Sewage': { iconName: 'Waves', color: '#6366f1' },
+      'Streetlights and Public Electricity': { iconName: 'Lightbulb', color: '#eab308' },
+      'Parks and Public Facilities': { iconName: 'Trees', color: '#22c55e' },
+      'Traffic and Public Safety': { iconName: 'ShieldAlert', color: '#f97316' },
+      'Environment and Fallen Trees': { iconName: 'Leaf', color: '#10b981' },
+      'Other Civic Issues': { iconName: 'AlertCircle', color: '#64748b' },
+    };
+
+    const dynamicCategoryStats = Object.keys(categoryConfigMap).map((cat) => {
+      const matching = complaints.filter((c) => c.category === cat);
+      return {
+        category: cat as ComplaintCategory,
+        count: matching.length,
+        resolvedCount: matching.filter((c) => c.status === 'resolved').length,
+        iconName: categoryConfigMap[cat].iconName,
+        color: categoryConfigMap[cat].color,
+      };
+    });
 
     return {
       total,
@@ -1835,7 +1768,7 @@ export class IssueService {
       inProgress,
       resolved,
       overdue,
-      categoryStats: CATEGORY_STATS,
+      categoryStats: dynamicCategoryStats,
       wardStats,
       trends,
       recentActivity: auditLogs.slice(0, 8),

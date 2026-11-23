@@ -336,74 +336,84 @@ export const StaffDashboard: React.FC = () => {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {complaints.slice(0, 4).map((c) => {
-            const isOverdue = IssueService.isComplaintOverdue(c);
+        {complaints.length === 0 ? (
+          <Card className="p-12 text-center text-slate-400 border-slate-200 bg-white">
+            <ClipboardCheck className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+            <p className="text-sm font-bold text-navy-900">No assigned work orders</p>
+            <p className="text-xs text-slate-500 mt-1">
+              Your field dispatch queue is completely clear. When grievances are assigned to you or your department, they will appear here.
+            </p>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {complaints.slice(0, 4).map((c) => {
+              const isOverdue = IssueService.isComplaintOverdue(c);
 
-            return (
-              <Card key={c.id} hoverEffect className="p-5 border-slate-200 bg-white flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-forest-900 bg-forest-50 px-2 py-0.5 rounded border border-forest-200/50">
-                        {c.ticket_number}
-                      </span>
-                      {isOverdue && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 animate-pulse">
-                          OVERDUE SLA
+              return (
+                <Card key={c.id} hoverEffect className="p-5 border-slate-200 bg-white flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-forest-900 bg-forest-50 px-2 py-0.5 rounded border border-forest-200/50">
+                          {c.ticket_number}
                         </span>
-                      )}
-                      <CategoryBadge category={c.category} />
+                        {isOverdue && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 animate-pulse">
+                            OVERDUE SLA
+                          </span>
+                        )}
+                        <CategoryBadge category={c.category} />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <PriorityBadge priority={c.priority} />
+                        <StatusBadge status={c.status} />
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <PriorityBadge priority={c.priority} />
-                      <StatusBadge status={c.status} />
+
+                    <h3 className="font-bold text-sm text-navy-900 line-clamp-1">{c.title}</h3>
+
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">{c.location.address}</span>
                     </div>
-                  </div>
 
-                  <h3 className="font-bold text-sm text-navy-900 line-clamp-1">{c.title}</h3>
-
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className="truncate">{c.location.address}</span>
-                  </div>
-
-                  {c.target_resolution_date && c.status !== 'resolved' && (
-                    <div className={`text-[11px] font-semibold flex items-center gap-1.5 p-2 rounded-xl border ${
-                      isOverdue ? 'bg-rose-50 text-rose-900 border-rose-200' : 'bg-surface-soft text-slate-700 border-slate-100'
-                    }`}>
-                      <Clock className={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-rose-600' : 'text-forest-700'}`} />
-                      <span>Target SLA: {new Date(c.target_resolution_date).toLocaleString()}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-4 border-t border-slate-100 mt-4 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">{c.location.ward || 'Ward Central'}</span>
-                  
-                  <div className="flex items-center gap-2">
-                    {c.status === 'assigned' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleStartWork(c.id, c.ticket_number)}
-                        leftIcon={<Play className="w-3 h-3 text-blue-600" />}
-                        className="text-xs font-bold border-blue-200 text-blue-900 hover:bg-blue-50"
-                      >
-                        Start Work
-                      </Button>
+                    {c.target_resolution_date && c.status !== 'resolved' && (
+                      <div className={`text-[11px] font-semibold flex items-center gap-1.5 p-2 rounded-xl border ${
+                        isOverdue ? 'bg-rose-50 text-rose-900 border-rose-200' : 'bg-surface-soft text-slate-700 border-slate-100'
+                      }`}>
+                        <Clock className={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-rose-600' : 'text-forest-700'}`} />
+                        <span>Target SLA: {new Date(c.target_resolution_date).toLocaleString()}</span>
+                      </div>
                     )}
-                    <Link to={`/staff/issues/${c.id}`}>
-                      <Button variant="primary" size="sm" leftIcon={<Camera className="w-3.5 h-3.5 text-forest-300" />} className="text-xs font-bold">
-                        {c.status === 'in_progress' ? 'Update & Proof' : 'Inspect Task'}
-                      </Button>
-                    </Link>
                   </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+
+                  <div className="pt-4 border-t border-slate-100 mt-4 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-500">{c.location.ward || 'Ward Central'}</span>
+                    
+                    <div className="flex items-center gap-2">
+                      {c.status === 'assigned' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleStartWork(c.id, c.ticket_number)}
+                          leftIcon={<Play className="w-3 h-3 text-blue-600" />}
+                          className="text-xs font-bold border-blue-200 text-blue-900 hover:bg-blue-50"
+                        >
+                          Start Work
+                        </Button>
+                      )}
+                      <Link to={`/staff/issues/${c.id}`}>
+                        <Button variant="primary" size="sm" leftIcon={<Camera className="w-3.5 h-3.5 text-forest-300" />} className="text-xs font-bold">
+                          {c.status === 'in_progress' ? 'Update & Proof' : 'Inspect Task'}
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -7,10 +7,19 @@ const router = Router();
 
 // GET /api/staff - List staff members (Staff and Admin only)
 router.get('/', requireAuth, requireRole(['staff', 'admin']), (req, res) => {
+  const staffWithCounts = staffMembers.map(staff => {
+    const active = issuesStore.filter(i => (i.assigned_staff_id === staff.id || i.assigned_staff_name === staff.name) && i.status !== 'resolved' && i.status !== 'rejected').length;
+    const resolved = issuesStore.filter(i => (i.assigned_staff_id === staff.id || i.assigned_staff_name === staff.name) && i.status === 'resolved').length;
+    return {
+      ...staff,
+      activeTicketsCount: active,
+      resolvedTicketsCount: resolved,
+    };
+  });
   res.json({
     success: true,
-    count: staffMembers.length,
-    data: staffMembers
+    count: staffWithCounts.length,
+    data: staffWithCounts
   });
 });
 

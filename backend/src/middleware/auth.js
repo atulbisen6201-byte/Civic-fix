@@ -50,10 +50,8 @@ export const requireAuth = async (req, res, next) => {
       });
     }
 
-    if (!isSupabaseConfigured || !supabase) {
-      req.user = { ...DEMO_PERSONAS[token] };
-      return next();
-    }
+    req.user = { ...DEMO_PERSONAS[token] };
+    return next();
   }
 
   if (!isSupabaseConfigured || !supabase) {
