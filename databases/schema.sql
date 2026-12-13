@@ -451,16 +451,23 @@ CREATE POLICY "Admin manage assignments" ON public.staff_assignments
   USING (public.is_admin());
 
 -- 8. NOTIFICATIONS POLICIES
+DROP POLICY IF EXISTS "Authenticated users insert notifications" ON public.notifications;
+CREATE POLICY "Authenticated users insert notifications"
+  ON public.notifications
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (true);
+
 DROP POLICY IF EXISTS "Users view own notifications" ON public.notifications;
 CREATE POLICY "Users view own notifications" ON public.notifications
   FOR SELECT
-  USING (user_id = auth.uid());
+  USING (user_id = auth.uid() OR public.is_admin());
 
 DROP POLICY IF EXISTS "Users update own notifications" ON public.notifications;
 CREATE POLICY "Users update own notifications" ON public.notifications
   FOR UPDATE
-  USING (user_id = auth.uid())
-  WITH CHECK (user_id = auth.uid());
+  USING (user_id = auth.uid() OR public.is_admin())
+  WITH CHECK (user_id = auth.uid() OR public.is_admin());
 
 -- 9. ISSUE FEEDBACK POLICIES
 DROP POLICY IF EXISTS "View issue feedback" ON public.issue_feedback;

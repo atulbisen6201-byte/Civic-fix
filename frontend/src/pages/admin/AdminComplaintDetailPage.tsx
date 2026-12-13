@@ -117,6 +117,12 @@ export const AdminComplaintDetailPage: React.FC = () => {
 
     try {
       const staff = staffList.find((s) => s.id === selectedStaffId);
+      if (staff && (staff.account_status === 'suspended' || staff.status === 'Suspended' || (staff.status as string) === 'suspended')) {
+        alert(`Cannot assign tickets to suspended officer ${staff.name}.`);
+        setIsSaving(false);
+        return;
+      }
+
       const updated = await IssueService.updateComplaint(complaint.id, {
         status,
         priority,
@@ -604,11 +610,14 @@ export const AdminComplaintDetailPage: React.FC = () => {
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-subtle cursor-pointer"
                 >
                   <option value="">-- Select Field Engineer --</option>
-                  {staffList.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} • {s.department} ({s.activeTicketsCount} active jobs)
-                    </option>
-                  ))}
+                  {staffList.map((s) => {
+                    const isSusp = s.account_status === 'suspended' || s.status === 'Suspended' || (s.status as string) === 'suspended';
+                    return (
+                      <option key={s.id} value={s.id} disabled={isSusp}>
+                        {s.name} • {s.department} {isSusp ? '— [SUSPENDED - CANNOT ASSIGN]' : `(${s.activeTicketsCount} active jobs)`}
+                      </option>
+                    );
+                  })}
                 </select>
                 {selectedStaffId && (
                   <p className="text-[11px] text-forest-800 mt-1 font-semibold">

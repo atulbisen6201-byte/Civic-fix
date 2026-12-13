@@ -4,7 +4,7 @@ export const staffMembers = [
   {
     id: 'staff-01',
     name: 'Vikram Patel',
-    email: 'staff@civicfix.gov',
+    email: 'vikram.field@civicfix.gov',
     phone: '+91 99887 76655',
     department: 'Public Works Department (PWD)',
     role: 'Senior Field Engineer',
@@ -12,6 +12,18 @@ export const staffMembers = [
     activeTicketsCount: 0,
     resolvedTicketsCount: 0,
     status: 'On Field Duty'
+  },
+  {
+    id: 'staff-02',
+    name: 'Anil Kumar',
+    email: 'anil.water@civicfix.gov',
+    phone: '+91 98112 33445',
+    department: 'Water Supply & Sewerage Board',
+    role: 'Lead Hydro Engineer',
+    avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200',
+    activeTicketsCount: 0,
+    resolvedTicketsCount: 0,
+    status: 'Available'
   },
   {
     id: 'staff-201',

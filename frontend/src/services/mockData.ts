@@ -99,7 +99,7 @@ export const INITIAL_CATEGORIES_CONFIG: import('../types').CategoryConfig[] = [
 
 export const INITIAL_STAFF_MEMBERS: import('../types').StaffMember[] = [
   {
-    id: 'user-staff-01',
+    id: 'staff-01',
     name: 'Vikram Patel',
     email: 'vikram.field@civicfix.gov',
     phone: '+91 99887 76655',
@@ -111,7 +111,7 @@ export const INITIAL_STAFF_MEMBERS: import('../types').StaffMember[] = [
     status: 'On Field Duty',
   },
   {
-    id: 'user-staff-02',
+    id: 'staff-02',
     name: 'Anil Kumar',
     email: 'anil.water@civicfix.gov',
     phone: '+91 98112 33445',
@@ -123,7 +123,7 @@ export const INITIAL_STAFF_MEMBERS: import('../types').StaffMember[] = [
     status: 'Available',
   },
   {
-    id: 'user-staff-03',
+    id: 'staff-03',
     name: 'Kavita Singh',
     email: 'kavita.parks@civicfix.gov',
     phone: '+91 97223 44556',
@@ -135,7 +135,7 @@ export const INITIAL_STAFF_MEMBERS: import('../types').StaffMember[] = [
     status: 'On Field Duty',
   },
   {
-    id: 'user-staff-04',
+    id: 'staff-04',
     name: 'Mohit Deshmukh',
     email: 'mohit.power@civicfix.gov',
     phone: '+91 96334 55667',
@@ -147,7 +147,7 @@ export const INITIAL_STAFF_MEMBERS: import('../types').StaffMember[] = [
     status: 'On Field Duty',
   },
   {
-    id: 'user-staff-05',
+    id: 'staff-05',
     name: 'Sunil Rao',
     email: 'sunil.waste@civicfix.gov',
     phone: '+91 95551 22334',
@@ -180,7 +180,7 @@ export const INITIAL_USERS_DIRECTORY: import('../types').User[] = [
     created_at: '2024-11-01T08:00:00Z',
   },
   {
-    id: 'user-staff-01',
+    id: 'staff-01',
     name: 'Vikram Patel',
     email: 'vikram.field@civicfix.gov',
     role: 'staff',
@@ -199,7 +199,7 @@ export const INITIAL_USERS_DIRECTORY: import('../types').User[] = [
     created_at: '2025-03-10T11:20:00Z',
   },
   {
-    id: 'user-staff-02',
+    id: 'staff-02',
     name: 'Anil Kumar',
     email: 'anil.water@civicfix.gov',
     role: 'staff',
@@ -209,7 +209,7 @@ export const INITIAL_USERS_DIRECTORY: import('../types').User[] = [
     created_at: '2025-01-20T09:15:00Z',
   },
   {
-    id: 'user-staff-03',
+    id: 'staff-03',
     name: 'Kavita Singh',
     email: 'kavita.parks@civicfix.gov',
     role: 'staff',

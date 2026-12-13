@@ -31,6 +31,22 @@ export const requireAuth = async (req, res, next) => {
       department: 'Public Works Department (PWD)',
       status: 'active'
     },
+    'demo-staff-sec-token': {
+      id: 'staff-02',
+      email: 'anil.water@civicfix.gov',
+      name: 'Anil Kumar',
+      role: 'staff',
+      department: 'Water Supply & Sewerage Board',
+      status: 'active'
+    },
+    'demo-staff-b-token': {
+      id: 'staff-02',
+      email: 'anil.water@civicfix.gov',
+      name: 'Anil Kumar',
+      role: 'staff',
+      department: 'Water Supply & Sewerage Board',
+      status: 'active'
+    },
     'demo-citizen-token': {
       id: 'citizen-01',
       email: 'aarav.sharma@example.com',
@@ -149,6 +165,22 @@ export const optionalAuth = async (req, res, next) => {
       name: 'Vikram Patel',
       role: 'staff',
       department: 'Public Works Department (PWD)',
+      status: 'active'
+    },
+    'demo-staff-sec-token': {
+      id: 'staff-02',
+      email: 'anil.water@civicfix.gov',
+      name: 'Anil Kumar',
+      role: 'staff',
+      department: 'Water Supply & Sewerage Board',
+      status: 'active'
+    },
+    'demo-staff-b-token': {
+      id: 'staff-02',
+      email: 'anil.water@civicfix.gov',
+      name: 'Anil Kumar',
+      role: 'staff',
+      department: 'Water Supply & Sewerage Board',
       status: 'active'
     },
     'demo-citizen-token': {

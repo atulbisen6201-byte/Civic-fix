@@ -244,6 +244,11 @@ export const AdminComplaintsPage: React.FC = () => {
     const staff = staffMembers.find((s) => s.name === staffName);
     if (!staff) return;
 
+    if (staff.account_status === 'suspended' || staff.status === 'Suspended' || staff.status === 'suspended') {
+      alert(`Cannot assign tickets to suspended officer ${staff.name}.`);
+      return;
+    }
+
     try {
       const updated = await IssueService.assignStaff(
         complaintId,
@@ -733,11 +738,14 @@ export const AdminComplaintsPage: React.FC = () => {
                             <option value="" disabled>
                               + Assign Field Officer
                             </option>
-                            {staffMembers.map((s) => (
-                              <option key={s.id} value={s.name}>
-                                {s.name} ({s.activeTicketsCount} active)
-                              </option>
-                            ))}
+                            {staffMembers.map((s) => {
+                              const isSusp = s.account_status === 'suspended' || s.status === 'Suspended' || s.status === 'suspended';
+                              return (
+                                <option key={s.id} value={s.name} disabled={isSusp}>
+                                  {s.name} {isSusp ? '— [SUSPENDED]' : `(${s.activeTicketsCount} active)`}
+                                </option>
+                              );
+                            })}
                           </select>
                         )}
                       </td>
@@ -931,7 +939,7 @@ export const AdminComplaintsPage: React.FC = () => {
                 {staffMembers
                   .filter((s) => s.department === bulkDepartment || bulkDepartment === 'all')
                   .map((s) => {
-                    const isSusp = s.account_status === 'suspended' || s.status === 'Suspended';
+                    const isSusp = s.account_status === 'suspended' || s.status === 'Suspended' || s.status === 'suspended';
                     return (
                       <option key={s.id} value={s.id} disabled={isSusp}>
                         {s.name} ({s.role}) • {isSusp ? 'SUSPENDED - CANNOT ASSIGN' : s.status}

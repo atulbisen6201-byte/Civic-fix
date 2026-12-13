@@ -18,9 +18,16 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title }) => {
     let isMounted = true;
     const fetchUnread = async () => {
       try {
-        const notifs = await IssueService.getNotifications(user?.id);
+        let count = 0;
+        if (user?.role === 'staff') {
+          const staffNotifs = await IssueService.getStaffNotifications(user?.id, user?.department);
+          count = staffNotifs.filter((n) => !n.read).length;
+        } else {
+          const notifs = await IssueService.getNotifications(user?.id);
+          count = notifs.filter((n) => !n.read).length;
+        }
         if (isMounted) {
-          setUnreadCount(notifs.filter((n) => !n.read).length);
+          setUnreadCount(count);
         }
       } catch (err) {
         console.warn('Failed to fetch notifications in topbar:', err);
@@ -38,7 +45,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, title }) => {
       isMounted = false;
       window.removeEventListener('civicfix:notifications-updated', handleNotifUpdate);
     };
-  }, [user?.id]);
+  }, [user?.id, user?.role, user?.department]);
 
   return (
     <div className="sticky top-3 z-30 px-4 sm:px-6 lg:px-8 w-full pt-1 mb-2 transition-all">

@@ -23,6 +23,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { IssueService } from '../../services/issues.service';
+import { useAuth } from '../../context/AuthContext';
 import { StaffMember, StaffInvitation, Complaint, AuditLog } from '../../types';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -33,6 +34,7 @@ import { formatDate } from '../../lib/utils';
 import { MUNICIPAL_DEPARTMENTS } from '../../lib/constants';
 
 export const AdminAssignmentsPage: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'roster' | 'invitations' | 'reassign' | 'history'>('roster');
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
@@ -70,7 +72,17 @@ export const AdminAssignmentsPage: React.FC = () => {
   const [customDeadline, setCustomDeadline] = useState('');
   const [dispatchNote, setDispatchNote] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [preselectedStaffMode, setPreselectedStaffMode] = useState(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+
+  const isOfficerSuspended = (s: StaffMember) =>
+    s.account_status === 'suspended' || s.status === 'Suspended' || (s.status as string) === 'suspended';
+
+  const toLocalDateTimeInput = (date: Date) => {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -160,12 +172,16 @@ export const AdminAssignmentsPage: React.FC = () => {
     }
   };
 
-  const unassignedComplaints = complaints.filter(
-    (c) => !c.assigned_staff_name && c.status !== 'resolved' && c.status !== 'rejected'
+  const activeAssignableComplaints = complaints.filter(
+    (c) => c.status !== 'resolved' && c.status !== 'rejected'
   );
 
-  const assignedActiveComplaints = complaints.filter(
-    (c) => c.assigned_staff_name && c.status !== 'resolved' && c.status !== 'rejected'
+  const unassignedComplaints = activeAssignableComplaints.filter(
+    (c) => !c.assigned_staff_name
+  );
+
+  const assignedActiveComplaints = activeAssignableComplaints.filter(
+    (c) => Boolean(c.assigned_staff_name)
   );
 
   // Filter audit logs for assignment & dispatch history
@@ -208,81 +224,116 @@ export const AdminAssignmentsPage: React.FC = () => {
   };
 
   const handleOpenAssignModal = (complaint?: Complaint, staff?: StaffMember) => {
-    const comp = complaint || unassignedComplaints[0] || complaints[0];
-    setTargetComplaint(comp || null);
+    setDispatchError(null);
+    const comp = complaint || unassignedComplaints[0] || activeAssignableComplaints[0] || null;
+    setTargetComplaint(comp);
 
     if (staff) {
-      setSelectedDept(staff.department);
-      setSelectedStaffId(staff.id);
-    } else if (comp?.assigned_department) {
-      setSelectedDept(comp.assigned_department);
-      const matchStaff = staffList.find((s) => s.department === comp.assigned_department);
-      setSelectedStaffId(matchStaff?.id || staffList[0]?.id || '');
+      setPreselectedStaffMode(true);
+      setSelectedDept(staff.department || MUNICIPAL_DEPARTMENTS[0]);
+      setSelectedStaffId(isOfficerSuspended(staff) ? '' : staff.id);
     } else {
-      setSelectedDept(MUNICIPAL_DEPARTMENTS[0]);
-      const matchStaff = staffList.find((s) => s.department === MUNICIPAL_DEPARTMENTS[0]);
-      setSelectedStaffId(matchStaff?.id || staffList[0]?.id || '');
+      setPreselectedStaffMode(false);
+      if (comp?.assigned_department) {
+        setSelectedDept(comp.assigned_department);
+        const currentAssigned = comp.assigned_staff_id
+          ? staffList.find((s) => s.id === comp.assigned_staff_id && !isOfficerSuspended(s))
+          : undefined;
+        const matchStaff =
+          currentAssigned ||
+          staffList.find((s) => s.department === comp.assigned_department && !isOfficerSuspended(s));
+        setSelectedStaffId(matchStaff?.id || '');
+      } else {
+        const defaultDept = MUNICIPAL_DEPARTMENTS[0];
+        setSelectedDept(defaultDept);
+        const matchStaff = staffList.find((s) => s.department === defaultDept && !isOfficerSuspended(s));
+        setSelectedStaffId(matchStaff?.id || staffList.find((s) => !isOfficerSuspended(s))?.id || '');
+      }
     }
 
     setDeadlinePreset(24);
-    const d = new Date(Date.now() + 24 * 3600 * 1000);
-    setCustomDeadline(d.toISOString().slice(0, 16));
+    setCustomDeadline(toLocalDateTimeInput(new Date(Date.now() + 24 * 3600 * 1000)));
     setDispatchNote('');
     setDispatchModalOpen(true);
   };
 
   const handleApplyPreset = (hours: number) => {
     setDeadlinePreset(hours);
-    const d = new Date(Date.now() + hours * 3600 * 1000);
-    setCustomDeadline(d.toISOString().slice(0, 16));
+    setCustomDeadline(toLocalDateTimeInput(new Date(Date.now() + hours * 3600 * 1000)));
   };
 
   const handleConfirmDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetComplaint || !selectedStaffId) return;
-    setIsAssigning(true);
+    setDispatchError(null);
+
+    if (!targetComplaint) {
+      setDispatchError('Please select an active grievance to assign.');
+      return;
+    }
+
+    if (targetComplaint.status === 'resolved' || targetComplaint.status === 'rejected') {
+      setDispatchError(`Cannot assign grievance #${targetComplaint.ticket_number} because it is already ${targetComplaint.status}.`);
+      return;
+    }
+
+    if (!selectedStaffId) {
+      setDispatchError('Please select a field staff officer to assign.');
+      return;
+    }
 
     const chosenStaff = staffList.find((s) => s.id === selectedStaffId);
     if (!chosenStaff) {
-      setIsAssigning(false);
+      setDispatchError('Selected staff officer could not be found. Please refresh and try again.');
       return;
     }
 
-    if (chosenStaff.account_status === 'suspended' || chosenStaff.status === 'Suspended') {
-      alert(`Cannot assign tickets to suspended officer ${chosenStaff.name}.`);
-      setIsAssigning(false);
+    if (isOfficerSuspended(chosenStaff)) {
+      setDispatchError(`Cannot assign tickets to suspended officer ${chosenStaff.name}.`);
       return;
     }
+
+    let targetIso: string | undefined;
+    if (customDeadline) {
+      const parsed = new Date(customDeadline);
+      if (Number.isNaN(parsed.getTime())) {
+        setDispatchError('Please enter a valid target completion deadline.');
+        return;
+      }
+      targetIso = parsed.toISOString();
+    }
+
+    setIsAssigning(true);
 
     try {
       const isReassignment = !!targetComplaint.assigned_staff_name;
-      const targetIso = customDeadline ? new Date(customDeadline).toISOString() : undefined;
+      const effectiveHours = targetIso
+        ? Math.max(1, Math.round((new Date(targetIso).getTime() - Date.now()) / 3600000))
+        : deadlinePreset || 24;
+      const adminName = user?.name || 'Elena Rostova';
 
       await IssueService.assignStaff(
         targetComplaint.id,
         chosenStaff.id,
         chosenStaff.name,
-        selectedDept,
-        deadlinePreset,
+        selectedDept || chosenStaff.department,
+        effectiveHours,
         dispatchNote || (isReassignment ? `Reassigned to ${chosenStaff.name}` : `Dispatched to ${chosenStaff.name}`),
-        'Elena Rostova'
+        adminName,
+        targetIso
       );
-
-      // If custom deadline was set, ensure it's saved
-      if (targetIso) {
-        await IssueService.updateDeadline(targetComplaint.id, targetIso, 'Elena Rostova');
-      }
 
       await loadData();
       setDispatchModalOpen(false);
+      setDispatchError(null);
       setSuccessBanner(
         isReassignment
           ? `Grievance #${targetComplaint.ticket_number} successfully reassigned to ${chosenStaff.name}!`
           : `Grievance #${targetComplaint.ticket_number} dispatched to ${chosenStaff.name}!`
       );
-      setTimeout(() => setSuccessBanner(null), 3500);
-    } catch (err) {
-      console.error(err);
+      setTimeout(() => setSuccessBanner(null), 4000);
+    } catch (err: any) {
+      console.error('Failed to dispatch grievance:', err);
+      setDispatchError(err?.message || 'Failed to complete grievance assignment. Please try again.');
     } finally {
       setIsAssigning(false);
     }
@@ -466,7 +517,13 @@ export const AdminAssignmentsPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredStaff.map((staff) => {
               const activeCount = complaints.filter(
-                (c) => c.assigned_staff_id === staff.id && c.status !== 'resolved' && c.status !== 'rejected'
+                (c) =>
+                  (c.assigned_staff_id === staff.id ||
+                    (staff.id === 'staff-01' && c.assigned_staff_id === 'user-staff-01') ||
+                    (staff.id === 'staff-02' && c.assigned_staff_id === 'user-staff-02') ||
+                    c.assigned_staff_name === staff.name) &&
+                  c.status !== 'resolved' &&
+                  c.status !== 'rejected'
               ).length;
               const isHighLoad = activeCount >= 4;
               const isAvailable = staff.status === 'Available';
@@ -889,27 +946,50 @@ export const AdminAssignmentsPage: React.FC = () => {
           maxWidth="lg"
         >
           <form onSubmit={handleConfirmDispatch} className="space-y-4 text-xs">
+            {dispatchError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span className="font-medium leading-relaxed">{dispatchError}</span>
+              </div>
+            )}
+
             {/* Target Complaint Selector */}
             <div>
               <label className="block font-bold text-navy-900 mb-1">Select Grievance</label>
               <select
                 value={targetComplaint?.id || ''}
                 onChange={(e) => {
-                  const comp = complaints.find((c) => c.id === e.target.value);
-                  if (comp) {
-                    setTargetComplaint(comp);
-                    if (comp.assigned_department) setSelectedDept(comp.assigned_department);
+                  setDispatchError(null);
+                  const comp = activeAssignableComplaints.find((c) => c.id === e.target.value) || null;
+                  setTargetComplaint(comp);
+                  if (comp && !preselectedStaffMode && comp.assigned_department) {
+                    setSelectedDept(comp.assigned_department);
+                    const currentOfficer = staffList.find((s) => s.id === selectedStaffId);
+                    if (!currentOfficer || currentOfficer.department !== comp.assigned_department || isOfficerSuspended(currentOfficer)) {
+                      const firstInDept = staffList.find(
+                        (s) => s.department === comp.assigned_department && !isOfficerSuspended(s)
+                      );
+                      setSelectedStaffId(firstInDept?.id || '');
+                    }
                   }
                 }}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
+                required
               >
-                {complaints
-                  .filter((c) => c.status !== 'resolved' && c.status !== 'rejected')
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      [{c.ticket_number}] {c.title.slice(0, 45)}... ({c.category})
+                {activeAssignableComplaints.length === 0 ? (
+                  <option value="">-- No Active Complaints Available --</option>
+                ) : (
+                  <>
+                    <option value="" disabled>
+                      -- Select Grievance --
                     </option>
-                  ))}
+                    {activeAssignableComplaints.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        [{c.ticket_number}] {c.title.slice(0, 45)}... ({c.category})
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
 
@@ -919,9 +999,16 @@ export const AdminAssignmentsPage: React.FC = () => {
               <select
                 value={selectedDept}
                 onChange={(e) => {
-                  setSelectedDept(e.target.value);
-                  const firstInDept = staffList.find((s) => s.department === e.target.value);
-                  setSelectedStaffId(firstInDept?.id || '');
+                  setDispatchError(null);
+                  const nextDept = e.target.value;
+                  setSelectedDept(nextDept);
+                  const currentOfficer = staffList.find((s) => s.id === selectedStaffId);
+                  if (!currentOfficer || currentOfficer.department !== nextDept || isOfficerSuspended(currentOfficer)) {
+                    const firstInDept = staffList.find(
+                      (s) => s.department === nextDept && !isOfficerSuspended(s)
+                    );
+                    setSelectedStaffId(firstInDept?.id || '');
+                  }
                 }}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
               >
@@ -930,6 +1017,9 @@ export const AdminAssignmentsPage: React.FC = () => {
                     {dept}
                   </option>
                 ))}
+                {selectedDept && !MUNICIPAL_DEPARTMENTS.includes(selectedDept) && (
+                  <option value={selectedDept}>{selectedDept}</option>
+                )}
               </select>
             </div>
 
@@ -941,12 +1031,16 @@ export const AdminAssignmentsPage: React.FC = () => {
                   No registered staff officers in this department. Register an officer or pick from all departments:
                   <select
                     value={selectedStaffId}
-                    onChange={(e) => setSelectedStaffId(e.target.value)}
+                    onChange={(e) => {
+                      setDispatchError(null);
+                      setSelectedStaffId(e.target.value);
+                    }}
                     className="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                    required
                   >
                     <option value="">-- Pick Any Available Officer --</option>
                     {staffList.map((s) => {
-                      const isSusp = s.account_status === 'suspended' || s.status === 'Suspended';
+                      const isSusp = isOfficerSuspended(s);
                       return (
                         <option key={s.id} value={s.id} disabled={isSusp}>
                           {s.name} ({s.department}) - {isSusp ? 'SUSPENDED' : s.role}
@@ -958,13 +1052,16 @@ export const AdminAssignmentsPage: React.FC = () => {
               ) : (
                 <select
                   value={selectedStaffId}
-                  onChange={(e) => setSelectedStaffId(e.target.value)}
+                  onChange={(e) => {
+                    setDispatchError(null);
+                    setSelectedStaffId(e.target.value);
+                  }}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-medium focus:ring-2 focus:ring-forest-600"
                   required
                 >
                   <option value="">-- Choose Assigned Officer --</option>
                   {staffInSelectedDept.map((s) => {
-                    const isSusp = s.account_status === 'suspended' || s.status === 'Suspended';
+                    const isSusp = isOfficerSuspended(s);
                     return (
                       <option key={s.id} value={s.id} disabled={isSusp}>
                         {s.name} ({s.role}) • {isSusp ? 'SUSPENDED - CANNOT ASSIGN' : s.status}

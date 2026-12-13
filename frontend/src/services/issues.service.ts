@@ -626,110 +626,166 @@ export class IssueService {
     return newComplaint;
   }
 
-  static async updateComplaint(id: string, updates: Partial<Complaint>): Promise<Complaint> {
+  static async updateComplaint(
+    id: string,
+    updates: Partial<Complaint>,
+    options?: { skipStaffNotification?: boolean }
+  ): Promise<Complaint> {
     const timestamp = new Date().toISOString();
     const current = this.getStoredComplaints();
     const index = current.findIndex((c) => c.id === id);
 
     const existing = index !== -1 ? current[index] : null;
+    const preUpdateSnapshot =
+      existing || (isSupabaseConfigured ? await this.getComplaintById(id, 'admin') : null);
+
+    let supabaseSynced = false;
 
     if (isSupabaseConfigured && isValidUUID(id)) {
-      try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sessionUser = sessionData?.session?.user || null;
+
+      if (!sessionUser) {
+        if (!existing) {
+          throw new Error(
+            'Cloud database update requires an authenticated Supabase Admin session. Please sign in with a live Admin account.'
+          );
+        }
+      } else {
         const dbUpdates: any = {
           updated_at: timestamp,
         };
         if (updates.status) dbUpdates.status = updates.status;
         if (updates.priority) dbUpdates.priority = updates.priority;
         if (updates.category) dbUpdates.category = updates.category;
-        if (updates.assigned_staff_id && isValidUUID(updates.assigned_staff_id)) {
+        if (updates.assigned_staff_id) {
+          if (!isValidUUID(updates.assigned_staff_id)) {
+            throw new Error(
+              `Cannot assign complaint in Cloud Mode: Officer "${updates.assigned_staff_name || updates.assigned_staff_id}" does not have a valid cloud user UUID.`
+            );
+          }
           dbUpdates.assigned_staff_id = updates.assigned_staff_id;
         }
-        if (updates.assigned_staff_name) dbUpdates.assigned_staff_name = updates.assigned_staff_name;
-        if (updates.assigned_department) dbUpdates.assigned_department = updates.assigned_department;
+        if (updates.assigned_staff_name !== undefined) dbUpdates.assigned_staff_name = updates.assigned_staff_name;
+        if (updates.assigned_department !== undefined) dbUpdates.assigned_department = updates.assigned_department;
         if (updates.target_resolution_date) dbUpdates.target_resolution_date = updates.target_resolution_date;
-        if (updates.resolution_notes) dbUpdates.resolution_notes = updates.resolution_notes;
-        if (updates.resolution_evidence_url) dbUpdates.resolution_evidence_url = updates.resolution_evidence_url;
+        if (updates.resolution_notes !== undefined) dbUpdates.resolution_notes = updates.resolution_notes;
+        if (updates.resolution_evidence_url !== undefined) dbUpdates.resolution_evidence_url = updates.resolution_evidence_url;
         if (updates.resolved_at) dbUpdates.resolved_at = updates.resolved_at;
-        if (updates.rejection_reason) dbUpdates.rejection_reason = updates.rejection_reason;
+        if (updates.rejection_reason !== undefined) dbUpdates.rejection_reason = updates.rejection_reason;
         if (updates.rejected_at) dbUpdates.rejected_at = updates.rejected_at;
-        if (updates.reopen_reason) dbUpdates.reopen_reason = updates.reopen_reason;
+        if (updates.reopen_reason !== undefined) dbUpdates.reopen_reason = updates.reopen_reason;
         if (updates.reopened_at) dbUpdates.reopened_at = updates.reopened_at;
 
-        const { error } = await supabase
-          .from('issues')
-          .update(dbUpdates)
-          .eq('id', id);
+        try {
+          const { data: updatedRows, error } = await supabase
+            .from('issues')
+            .update(dbUpdates)
+            .eq('id', id)
+            .select('id');
 
-        if (error) throw error;
+          if (error) {
+            throw Object.assign(
+              new Error(`Supabase update failed (${error.code || 'DB'}): ${error.message}`),
+              { isDbPolicyOrValidationError: true }
+            );
+          }
 
-        // Record status change in issue_updates audit table
-        if (updates.status || updates.resolution_notes) {
-          const statusTitle =
-            updates.status === 'resolved'
-              ? 'Work Completed & Verified'
-              : updates.status === 'in_progress'
-              ? 'On-Site Work Commenced'
-              : updates.status === 'assigned'
-              ? `Assigned to ${updates.assigned_department || 'Department'}`
-              : updates.status === 'under_review'
-              ? 'Under Municipal Review'
-              : updates.status === 'rejected'
-              ? 'Grievance Rejected'
-              : updates.status === 'reopened'
-              ? 'Reopening Requested by Citizen'
-              : 'Status Update';
+          if (!updatedRows || updatedRows.length === 0) {
+            throw Object.assign(
+              new Error(
+                'Assignment could not be saved: database rejected the update (check Admin RLS permissions or complaint ID).'
+              ),
+              { isDbPolicyOrValidationError: true }
+            );
+          }
 
-          await supabase.from('issue_updates').insert([
-            {
-              issue_id: id,
-              old_status: existing?.status,
-              new_status: updates.status || existing?.status,
-              title: statusTitle,
-              description:
-                updates.resolution_notes ||
-                updates.rejection_reason ||
-                updates.reopen_reason ||
-                `Status updated to ${updates.status}`,
-              performed_by: DEMO_ADMIN_UUID,
-              performed_by_name: updates.assigned_staff_name || 'Municipal Supervisor',
-              role: updates.status === 'reopened' ? 'citizen' : 'admin',
-              attachment_url: updates.resolution_evidence_url,
-              created_at: timestamp,
-            },
-          ]);
+          supabaseSynced = true;
+          const actorUUID = sessionUser.id;
+
+          // Record status change in issue_updates audit table
+          if (updates.status || updates.resolution_notes) {
+            const statusTitle =
+              updates.status === 'resolved'
+                ? 'Work Completed & Verified'
+                : updates.status === 'in_progress'
+                ? 'On-Site Work Commenced'
+                : updates.status === 'assigned'
+                ? `Assigned to ${updates.assigned_department || 'Department'}`
+                : updates.status === 'under_review'
+                ? 'Under Municipal Review'
+                : updates.status === 'rejected'
+                ? 'Grievance Rejected'
+                : updates.status === 'reopened'
+                ? 'Reopening Requested by Citizen'
+                : 'Status Update';
+
+            const { error: updateLogErr } = await supabase.from('issue_updates').insert([
+              {
+                issue_id: id,
+                old_status: preUpdateSnapshot?.status,
+                new_status: updates.status || preUpdateSnapshot?.status,
+                title: statusTitle,
+                description:
+                  updates.resolution_notes ||
+                  updates.rejection_reason ||
+                  updates.reopen_reason ||
+                  `Status updated to ${updates.status}`,
+                performed_by: actorUUID,
+                performed_by_name: updates.assigned_staff_name || sessionUser.user_metadata?.name || 'Municipal Supervisor',
+                role: updates.status === 'reopened' ? 'citizen' : 'admin',
+                attachment_url: updates.resolution_evidence_url,
+                created_at: timestamp,
+              },
+            ]);
+            if (updateLogErr) {
+              console.warn('Supabase issue_updates insert warning:', updateLogErr.message);
+            }
+          }
+
+          // Record staff assignment if dispatched
+          if (updates.assigned_staff_id && isValidUUID(updates.assigned_staff_id)) {
+            await supabase
+              .from('staff_assignments')
+              .update({ status: 'reassigned' })
+              .eq('issue_id', id)
+              .eq('status', 'active');
+
+            const { error: assignErr } = await supabase.from('staff_assignments').insert([
+              {
+                issue_id: id,
+                staff_id: updates.assigned_staff_id,
+                assigned_by: actorUUID,
+                department: updates.assigned_department || 'Engineering',
+                target_deadline: updates.target_resolution_date,
+                status: 'active',
+              },
+            ]);
+            if (assignErr) {
+              console.warn('Supabase staff_assignments insert warning:', assignErr.message);
+            }
+          }
+        } catch (err: any) {
+          // Never swallow explicit RLS, permission, auth, or constraint errors
+          if (err?.isDbPolicyOrValidationError || !existing) {
+            throw err instanceof Error ? err : new Error('Failed to update complaint in Supabase.');
+          }
+          console.warn('Supabase network update failed, falling back to local dataset:', err);
         }
-
-        // Record staff assignment if dispatched
-        if (updates.assigned_staff_id && isValidUUID(updates.assigned_staff_id)) {
-          await supabase.from('staff_assignments').insert([
-            {
-              issue_id: id,
-              staff_id: updates.assigned_staff_id,
-              assigned_by: DEMO_ADMIN_UUID,
-              department: updates.assigned_department || 'Engineering',
-              target_deadline: updates.target_resolution_date,
-              status: 'active',
-            },
-          ]);
-        }
-      } catch (err) {
-        console.warn('Supabase update failed, continuing with local dataset:', err);
       }
     }
 
-    if (!existing) {
-      // If issue was queried from Supabase and not in local storage yet
-      const refreshed = await this.getComplaintById(id);
-      if (refreshed) return refreshed;
+    const baseRecord = existing || preUpdateSnapshot;
+    if (!baseRecord) {
       throw new Error(`Complaint with id ${id} not found.`);
     }
 
-    const newTimeline = [...(existing.timeline || [])];
+    const newTimeline = [...(baseRecord.timeline || [])];
 
-    if (updates.status && updates.status !== existing.status) {
+    if (updates.status && updates.status !== baseRecord.status) {
       const statusTitles: Record<string, string> = {
         under_review: 'Under Municipal Review',
-        assigned: `Assigned to ${updates.assigned_department || existing.assigned_department || 'Department'}`,
+        assigned: `Assigned to ${updates.assigned_department || baseRecord.assigned_department || 'Department'}`,
         in_progress: 'Field Work In Progress',
         resolved: 'Resolution Completed & Verified',
         rejected: 'Report Closed / Rejected',
@@ -749,9 +805,9 @@ export class IssueService {
             : updates.resolution_notes || 'Status changed in municipal records.',
         performed_by_name:
           updates.status === 'reopened'
-            ? existing.citizen_name || 'Citizen'
+            ? baseRecord.citizen_name || 'Citizen'
             : updates.status === 'resolved' || updates.status === 'in_progress'
-            ? updates.assigned_staff_name || existing.assigned_staff_name || 'Field Officer'
+            ? updates.assigned_staff_name || baseRecord.assigned_staff_name || 'Field Officer'
             : 'Municipal Supervisor',
         role:
           updates.status === 'reopened'
@@ -774,35 +830,58 @@ export class IssueService {
       };
 
       const notifMessages: Record<string, string> = {
-        under_review: `Your complaint (${existing.ticket_number}) is currently under review by municipal supervisors.`,
-        assigned: `Officer ${updates.assigned_staff_name || 'Assigned'} (${updates.assigned_department || 'Municipal Dept'}) was dispatched for ${existing.ticket_number}.`,
-        in_progress: `Municipal field crew has commenced repair work on site for ${existing.ticket_number}.`,
-        resolved: `Resolution proof has been uploaded for ${existing.ticket_number}. Please inspect and rate the quality of work.`,
-        rejected: `Report ${existing.ticket_number} was reviewed and rejected. Reason: ${updates.rejection_reason || 'Outside municipal purview'}.`,
-        reopened: `Citizen reported persistence of defect on site for ${existing.ticket_number}. Rationale: ${updates.reopen_reason || 'Issue still ongoing'}.`,
+        under_review: `Your complaint (${baseRecord.ticket_number}) is currently under review by municipal supervisors.`,
+        assigned: `Officer ${updates.assigned_staff_name || 'Assigned'} (${updates.assigned_department || 'Municipal Dept'}) was dispatched for ${baseRecord.ticket_number}.`,
+        in_progress: `Municipal field crew has commenced repair work on site for ${baseRecord.ticket_number}.`,
+        resolved: `Resolution proof has been uploaded for ${baseRecord.ticket_number}. Please inspect and rate the quality of work.`,
+        rejected: `Report ${baseRecord.ticket_number} was reviewed and rejected. Reason: ${updates.rejection_reason || 'Outside municipal purview'}.`,
+        reopened: `Citizen reported persistence of defect on site for ${baseRecord.ticket_number}. Rationale: ${updates.reopen_reason || 'Issue still ongoing'}.`,
       };
 
-      if (notifTitles[updates.status] && existing.citizen_id) {
-        this.pushNotification({
-          user_id: existing.citizen_id,
+      if (notifTitles[updates.status] && baseRecord.citizen_id) {
+        await this.pushNotification({
+          user_id: baseRecord.citizen_id,
           title: notifTitles[updates.status],
           message: notifMessages[updates.status],
-          complaint_id: existing.id,
-          ticket_number: existing.ticket_number,
+          complaint_id: baseRecord.id,
+          ticket_number: baseRecord.ticket_number,
           type: updates.status === 'reopened' ? 'reopened' : 'status_change',
         });
       }
     }
 
+    // If assigned directly via updateComplaint (e.g., AdminComplaintDetailPage) and staff changed, notify new officer once
+    if (
+      !options?.skipStaffNotification &&
+      updates.assigned_staff_id &&
+      updates.assigned_staff_id !== baseRecord.assigned_staff_id
+    ) {
+      await this.pushNotification({
+        user_id: updates.assigned_staff_id,
+        title: 'New Complaint Dispatched',
+        message: `Ticket ${baseRecord.ticket_number} (${updates.category || baseRecord.category}) was assigned to you.`,
+        complaint_id: baseRecord.id,
+        ticket_number: baseRecord.ticket_number,
+        type: 'assignment',
+      });
+    }
+
+    if (supabaseSynced && !existing) {
+      const refreshed = await this.getComplaintById(id, 'admin');
+      if (refreshed) return refreshed;
+    }
+
     const updatedItem: Complaint = {
-      ...existing,
+      ...baseRecord,
       ...updates,
       timeline: newTimeline,
       updated_at: timestamp,
     };
 
-    current[index] = updatedItem;
-    this.saveComplaints(current);
+    if (index !== -1) {
+      current[index] = updatedItem;
+      this.saveComplaints(current);
+    }
     return updatedItem;
   }
 
@@ -901,23 +980,26 @@ export class IssueService {
     // Push to Supabase if configured & user ID is valid UUID
     if (isSupabaseConfigured && isValidUUID(notification.user_id)) {
       try {
-        await supabase.from('notifications').insert([
+        const { error } = await supabase.from('notifications').insert([
           {
             user_id: notification.user_id,
             title: notification.title,
             message: notification.message,
-            issue_id: notification.complaint_id && isValidUUID(notification.complaint_id) ? notification.complaint_id : undefined,
+            issue_id: notification.complaint_id && isValidUUID(notification.complaint_id) ? notification.complaint_id : null,
             ticket_number: notification.ticket_number,
             read: false,
             type: notification.type || 'status_change',
           },
         ]);
+        if (error) {
+          console.warn('Supabase notification insert warning:', error.message);
+        }
       } catch (err) {
         console.warn('Supabase notification dispatch failed, stored in local cache:', err);
       }
     }
 
-    // Always store in local cache for immediate UI responsiveness
+    // Always store in local cache for immediate UI responsiveness & demo persistence
     try {
       const existing = await this.getNotifications();
       const updated = [newNotif, ...existing.filter((n) => n.id !== newNotif.id)];
@@ -946,8 +1028,8 @@ export class IssueService {
             title: n.title,
             message: n.message,
             complaint_id: n.issue_id,
-            ticket_number: n.issue_id?.slice(0, 8),
-            read: n.is_read,
+            ticket_number: n.ticket_number || (n.issue_id ? n.issue_id.slice(0, 8) : undefined),
+            read: Boolean(n.read ?? n.is_read ?? false),
             created_at: n.created_at,
             type: (n.type || 'status_change') as any,
           }));
@@ -957,7 +1039,7 @@ export class IssueService {
       }
     }
 
-    // Local storage fallback
+    // Local storage fallback (Demo Mode)
     const saved = localStorage.getItem(NOTIFICATIONS_KEY);
     if (saved) {
       try {
@@ -967,6 +1049,29 @@ export class IssueService {
         if (sanitized.length !== parsed.length) {
           localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(sanitized));
         }
+
+        // If userId is provided, filter strictly by matching user ID or recognized persona alias
+        if (userId) {
+          return sanitized.filter((n) => {
+            if (n.user_id === userId) return true;
+            // Staff A aliases
+            if (
+              (userId === 'staff-01' || userId === 'user-staff-01') &&
+              (n.user_id === 'staff-01' || n.user_id === 'user-staff-01')
+            ) {
+              return true;
+            }
+            // Staff B aliases
+            if (
+              (userId === 'staff-02' || userId === 'user-staff-02') &&
+              (n.user_id === 'staff-02' || n.user_id === 'user-staff-02')
+            ) {
+              return true;
+            }
+            return false;
+          });
+        }
+
         return sanitized;
       } catch {}
     }
@@ -976,11 +1081,23 @@ export class IssueService {
   static async markNotificationRead(id: string): Promise<void> {
     if (isSupabaseConfigured && isValidUUID(id)) {
       try {
-        await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+        await supabase.from('notifications').update({ read: true }).eq('id', id);
       } catch (err) {
         console.warn('Supabase notification read update error:', err);
       }
     }
+
+    // Track dynamic alert read status in persistent set
+    try {
+      const readSet = new Set<string>();
+      const existingReads = localStorage.getItem('civicfix_read_notif_ids');
+      if (existingReads) {
+        JSON.parse(existingReads).forEach((item: string) => readSet.add(item));
+      }
+      readSet.add(id);
+      localStorage.setItem('civicfix_read_notif_ids', JSON.stringify(Array.from(readSet)));
+    } catch {}
+
     const notifs = await this.getNotifications();
     const updated = notifs.map(n => n.id === id ? { ...n, read: true } : n);
     localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(updated));
@@ -990,13 +1107,33 @@ export class IssueService {
   static async markAllNotificationsRead(userId?: string): Promise<void> {
     if (isSupabaseConfigured && userId && isValidUUID(userId)) {
       try {
-        await supabase.from('notifications').update({ is_read: true }).eq('user_id', userId);
+        await supabase.from('notifications').update({ read: true }).eq('user_id', userId);
       } catch (err) {
         console.warn('Supabase mark all notifications error:', err);
       }
     }
+
+    // Persist all read for the user
+    try {
+      const readSet = new Set<string>();
+      const existingReads = localStorage.getItem('civicfix_read_notif_ids');
+      if (existingReads) {
+        JSON.parse(existingReads).forEach((item: string) => readSet.add(item));
+      }
+      const staffNotifs = userId ? await this.getStaffNotifications(userId) : [];
+      staffNotifs.forEach((n) => readSet.add(n.id));
+      localStorage.setItem('civicfix_read_notif_ids', JSON.stringify(Array.from(readSet)));
+    } catch {}
+
     const notifs = await this.getNotifications();
-    const updated = notifs.map(n => ({ ...n, read: true }));
+    const updated = notifs.map(n => {
+      const matchesUser =
+        !userId ||
+        n.user_id === userId ||
+        ((userId === 'staff-01' || userId === 'user-staff-01') && (n.user_id === 'staff-01' || n.user_id === 'user-staff-01')) ||
+        ((userId === 'staff-02' || userId === 'user-staff-02') && (n.user_id === 'staff-02' || n.user_id === 'user-staff-02'));
+      return matchesUser ? { ...n, read: true } : n;
+    });
     localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent('civicfix:notifications-updated'));
   }
@@ -1175,55 +1312,72 @@ export class IssueService {
   }
 
   static async getStaffNotifications(staffId?: string, department?: string): Promise<NotificationItem[]> {
-    const all = await this.getNotifications();
+    if (!staffId) return [];
+
+    // 1. Fetch user-specific notifications for this staff member (e.g. assignments, status updates)
+    const directNotifs = await this.getNotifications(staffId);
+
+    // 2. Fetch complaints directly assigned to this staff member for SLA warnings
     const complaints = await this.getComplaints();
     const now = Date.now();
-
-    // Generate dynamic SLA warnings and approaching deadlines from complaints
     const staffNotifications: NotificationItem[] = [];
 
-    complaints.forEach((c) => {
-      const isRelevant =
-        (staffId && c.assigned_staff_id === staffId) ||
-        (c.assigned_staff_name && c.assigned_staff_name.toLowerCase().includes('vikram')) ||
-        (department && c.assigned_department === department);
+    // Filter complaints strictly assigned to this officer
+    const officerComplaints = complaints.filter(
+      (c) =>
+        (c.assigned_staff_id === staffId ||
+          (staffId === 'staff-01' && c.assigned_staff_id === 'user-staff-01') ||
+          (staffId === 'staff-02' && c.assigned_staff_id === 'user-staff-02')) &&
+        c.status !== 'resolved' &&
+        c.status !== 'rejected'
+    );
 
-      if (!isRelevant || c.status === 'resolved' || c.status === 'rejected') return;
+    // Read stored set of acknowledged/read alert IDs
+    const readIds = new Set<string>();
+    try {
+      const savedReads = localStorage.getItem('civicfix_read_notif_ids');
+      if (savedReads) {
+        JSON.parse(savedReads).forEach((item: string) => readIds.add(item));
+      }
+    } catch {}
 
+    officerComplaints.forEach((c) => {
       const targetTime = c.target_resolution_date ? new Date(c.target_resolution_date).getTime() : 0;
       const hoursLeft = targetTime ? (targetTime - now) / (3600 * 1000) : 999;
 
       if (targetTime && targetTime < now) {
+        const id = `staff-overdue-${c.id}`;
         staffNotifications.push({
-          id: `staff-overdue-${c.id}`,
-          user_id: staffId || 'staff-01',
+          id,
+          user_id: staffId,
           title: '🚨 SLA Overdue Alert',
           message: `Work order ${c.ticket_number} (${c.title}) has exceeded its mandated SLA resolution window. Immediate on-site closure required.`,
           complaint_id: c.id,
           ticket_number: c.ticket_number,
-          read: false,
+          read: readIds.has(id),
           created_at: c.target_resolution_date || new Date().toISOString(),
           type: 'sla_warning',
         });
       } else if (targetTime && hoursLeft <= 6 && hoursLeft > 0) {
+        const id = `staff-approaching-${c.id}`;
         staffNotifications.push({
-          id: `staff-approaching-${c.id}`,
-          user_id: staffId || 'staff-01',
+          id,
+          user_id: staffId,
           title: '⏱️ SLA Deadline Approaching',
           message: `Ticket ${c.ticket_number} is due in ${Math.ceil(hoursLeft)} hours. Ensure completion proof is captured and submitted.`,
           complaint_id: c.id,
           ticket_number: c.ticket_number,
-          read: false,
+          read: readIds.has(id),
           created_at: new Date(Date.now() - 3600000).toISOString(),
           type: 'sla_warning',
         });
       }
     });
 
-    const combined = [...staffNotifications, ...all.filter(n => n.type === 'assignment')];
+    const combined = [...directNotifs, ...staffNotifications];
     // De-duplicate by ID
     const seen = new Set<string>();
-    return combined.filter(n => {
+    return combined.filter((n) => {
       if (seen.has(n.id)) return false;
       seen.add(n.id);
       return true;
@@ -1307,30 +1461,77 @@ export class IssueService {
     }
     try {
       const parsed: StaffMember[] = JSON.parse(saved);
-      return parsed.map(s => ({
-        ...s,
-        activeTicketsCount: 0,
-        resolvedTicketsCount: 0,
-      }));
+      // Normalize any legacy IDs from previous sessions
+      const normalized = parsed.map(s => {
+        let normId = s.id;
+        if (normId === 'user-staff-01') normId = 'staff-01';
+        if (normId === 'user-staff-02') normId = 'staff-02';
+        return {
+          ...s,
+          id: normId,
+          activeTicketsCount: 0,
+          resolvedTicketsCount: 0,
+        };
+      });
+      return normalized;
     } catch {
       return INITIAL_STAFF_MEMBERS;
     }
   }
 
   static async getStaffMembers(): Promise<StaffMember[]> {
-    const baseStaff = this.getStoredStaff();
+    let baseStaff: StaffMember[] = [];
+
+    // In Cloud Mode with Supabase configured, query registered staff profiles
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('role', 'staff')
+          .order('name');
+        if (!error && data && data.length > 0) {
+          baseStaff = data.map((p: any) => ({
+            id: p.id,
+            name: p.name || 'Field Officer',
+            email: p.email || '',
+            phone: p.phone || '',
+            department: p.department || 'Public Works Department (PWD)',
+            role: 'Field Officer',
+            avatar_url: p.avatar_url || '',
+            activeTicketsCount: 0,
+            resolvedTicketsCount: 0,
+            status: p.status === 'suspended' ? 'Suspended' : 'On Field Duty',
+            account_status: p.status || 'active',
+          }));
+        }
+      } catch (err) {
+        console.warn('Supabase fetch staff profiles warning, falling back to local dataset:', err);
+      }
+    }
+
+    if (baseStaff.length === 0) {
+      baseStaff = this.getStoredStaff();
+    }
+
     const complaints = await this.getComplaints();
 
     return baseStaff.map((staff) => {
       const activeCount = complaints.filter(
         (c) =>
-          (c.assigned_staff_id === staff.id || c.assigned_staff_name === staff.name) &&
+          (c.assigned_staff_id === staff.id ||
+            (staff.id === 'staff-01' && c.assigned_staff_id === 'user-staff-01') ||
+            (staff.id === 'staff-02' && c.assigned_staff_id === 'user-staff-02') ||
+            c.assigned_staff_name === staff.name) &&
           c.status !== 'resolved' &&
           c.status !== 'rejected'
       ).length;
       const resolvedCount = complaints.filter(
         (c) =>
-          (c.assigned_staff_id === staff.id || c.assigned_staff_name === staff.name) &&
+          (c.assigned_staff_id === staff.id ||
+            (staff.id === 'staff-01' && c.assigned_staff_id === 'user-staff-01') ||
+            (staff.id === 'staff-02' && c.assigned_staff_id === 'user-staff-02') ||
+            c.assigned_staff_name === staff.name) &&
           c.status === 'resolved'
       ).length;
 
@@ -1754,39 +1955,93 @@ export class IssueService {
     department: string,
     deadlineHours: number = 24,
     notes?: string,
-    adminName: string = 'Elena Rostova'
+    adminName: string = 'Elena Rostova',
+    targetDeadlineIso?: string
   ): Promise<Complaint> {
-    const allStaff = this.getStoredStaff();
-    const officer = allStaff.find(s => s.id === staffId || s.name === staffName);
-    if (officer && (officer.account_status === 'suspended' || officer.status === 'Suspended')) {
+    if (!complaintId) {
+      throw new Error('Please select a valid complaint before assigning.');
+    }
+    if (!staffId && !staffName) {
+      throw new Error('Please select a field staff officer before assigning.');
+    }
+
+    const allStaff = await this.getStaffMembers();
+    const officer = allStaff.find(
+      (s) =>
+        s.id === staffId ||
+        (staffId === 'staff-01' && s.id === 'user-staff-01') ||
+        (staffId === 'staff-02' && s.id === 'user-staff-02') ||
+        (staffName && s.name === staffName)
+    );
+    if (!officer) {
+      throw new Error('Selected staff officer was not found in the workforce registry.');
+    }
+    if (officer.account_status === 'suspended' || officer.status === 'Suspended' || (officer.status as string) === 'suspended') {
       throw new Error(`Cannot assign tickets to suspended officer ${officer.name}.`);
     }
 
-    const targetDeadline = new Date(Date.now() + deadlineHours * 3600 * 1000).toISOString();
-    const updated = await this.updateComplaint(complaintId, {
-      status: 'assigned',
-      assigned_staff_id: staffId,
-      assigned_staff_name: staffName,
-      assigned_department: department,
-      target_resolution_date: targetDeadline,
-    });
+    const existingComplaint =
+      this.getStoredComplaints().find((c) => c.id === complaintId || c.ticket_number === complaintId) ||
+      (await this.getComplaintById(complaintId, 'admin'));
+
+    if (!existingComplaint) {
+      throw new Error('Selected complaint could not be found.');
+    }
+    if (existingComplaint.status === 'resolved' || existingComplaint.status === 'rejected') {
+      throw new Error(`Cannot assign grievance #${existingComplaint.ticket_number} because it is already ${existingComplaint.status}.`);
+    }
+
+    const resolvedStaffId = officer.id;
+    const resolvedStaffName = officer.name || staffName;
+    const resolvedDept = department || officer.department || 'Public Works Department (PWD)';
+    const parsedTarget = targetDeadlineIso ? new Date(targetDeadlineIso) : null;
+    const targetDeadline =
+      parsedTarget && !Number.isNaN(parsedTarget.getTime())
+        ? parsedTarget.toISOString()
+        : new Date(Date.now() + Math.max(1, deadlineHours) * 3600 * 1000).toISOString();
+
+    const updated = await this.updateComplaint(
+      existingComplaint.id,
+      {
+        status: 'assigned',
+        assigned_staff_id: resolvedStaffId,
+        assigned_staff_name: resolvedStaffName,
+        assigned_department: resolvedDept,
+        target_resolution_date: targetDeadline,
+      },
+      { skipStaffNotification: true }
+    );
+
+    const isSameOfficerAlreadyAssigned =
+      existingComplaint.assigned_staff_id === resolvedStaffId &&
+      existingComplaint.status === 'assigned';
 
     await this.logAuditEvent(
-      'Task Dispatched & SLA Set',
-      `Assigned to ${staffName} (${department}) with ${deadlineHours}h resolution deadline. ${notes ? `Note: ${notes}` : ''}`,
+      existingComplaint.assigned_staff_name ? 'Task Reassigned & SLA Set' : 'Task Dispatched & SLA Set',
+      `Assigned to ${resolvedStaffName} (${resolvedDept}) with ${deadlineHours}h resolution deadline.${notes ? ` Note: ${notes}` : ''}`,
       { id: 'admin-01', name: adminName, role: 'admin' },
       { id: updated.id, ticket_number: updated.ticket_number }
     );
 
-    if (staffId) {
-      await this.pushNotification({
-        user_id: staffId,
-        title: 'New Complaint Dispatched',
-        message: `Ticket ${updated.ticket_number} (${updated.category}) was assigned to you with a ${deadlineHours}h SLA.`,
-        complaint_id: updated.id,
-        ticket_number: updated.ticket_number,
-        type: 'assignment',
-      });
+    if (resolvedStaffId && !isSameOfficerAlreadyAssigned) {
+      const existingNotifs = await this.getNotifications(resolvedStaffId);
+      const alreadyHasUnreadAssignment = existingNotifs.some(
+        (n) =>
+          !n.read &&
+          n.type === 'assignment' &&
+          (n.complaint_id === updated.id || n.ticket_number === updated.ticket_number)
+      );
+
+      if (!alreadyHasUnreadAssignment) {
+        await this.pushNotification({
+          user_id: resolvedStaffId,
+          title: 'New Complaint Dispatched',
+          message: `Ticket ${updated.ticket_number} (${updated.category}) was assigned to you with a ${deadlineHours}h SLA.`,
+          complaint_id: updated.id,
+          ticket_number: updated.ticket_number,
+          type: 'assignment',
+        });
+      }
     }
 
     return updated;
@@ -1950,13 +2205,13 @@ export class IssueService {
       throw new Error('complaintIds must be a non-empty array.');
     }
 
-    const allStaff = this.getStoredStaff();
+    const allStaff = await this.getStaffMembers();
     const officer = allStaff.find((s) => s.id === staffId);
     if (!officer) {
       throw new Error('Selected staff officer was not found.');
     }
 
-    if (officer.account_status === 'suspended' || officer.status === 'Suspended') {
+    if (officer.account_status === 'suspended' || officer.status === 'Suspended' || (officer.status as string) === 'suspended') {
       throw new Error(`Cannot assign complaints to suspended officer ${officer.name}.`);
     }
 
@@ -2035,6 +2290,54 @@ export class IssueService {
 
     if (succeeded > 0) {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedComplaints));
+
+      if (isSupabaseConfigured) {
+        try {
+          for (const item of results.filter((r) => r.status === 'success')) {
+            if (isValidUUID(item.id)) {
+              await supabase
+                .from('issues')
+                .update({
+                  assigned_staff_id: isValidUUID(officer.id) ? officer.id : null,
+                  assigned_staff_name: assignedStaffName,
+                  assigned_department: assignedDept,
+                  target_resolution_date: targetDate,
+                  status: 'assigned',
+                  updated_at: nowIso,
+                })
+                .eq('id', item.id);
+
+              await supabase.from('issue_updates').insert([
+                {
+                  issue_id: item.id,
+                  old_status: 'reported',
+                  new_status: 'assigned',
+                  title: `Assigned to ${assignedDept}`,
+                  description: notes || `Bulk assigned to ${assignedStaffName} with ${deadlineHours}h SLA`,
+                  performed_by: DEMO_ADMIN_UUID,
+                  performed_by_name: adminName,
+                  role: 'admin',
+                },
+              ]);
+
+              if (isValidUUID(officer.id)) {
+                await supabase.from('staff_assignments').insert([
+                  {
+                    issue_id: item.id,
+                    staff_id: officer.id,
+                    assigned_by: DEMO_ADMIN_UUID,
+                    department: assignedDept,
+                    target_deadline: targetDate,
+                    status: 'active',
+                  },
+                ]);
+              }
+            }
+          }
+        } catch (dbErr) {
+          console.warn('Supabase bulk assign sync warning:', dbErr);
+        }
+      }
 
       await this.logAuditEvent(
         'Bulk Grievance Dispatch',
@@ -2149,6 +2452,37 @@ export class IssueService {
 
     if (succeeded > 0) {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedComplaints));
+
+      if (isSupabaseConfigured) {
+        try {
+          for (const item of results.filter((r) => r.status === 'success')) {
+            if (isValidUUID(item.id)) {
+              await supabase
+                .from('issues')
+                .update({
+                  status: newStatus,
+                  updated_at: nowIso,
+                })
+                .eq('id', item.id);
+
+              await supabase.from('issue_updates').insert([
+                {
+                  issue_id: item.id,
+                  old_status: 'reported',
+                  new_status: newStatus,
+                  title: `Bulk Status Transition: ${newStatus.replace('_', ' ').toUpperCase()}`,
+                  description: reason || `Status updated via administrative bulk action`,
+                  performed_by: DEMO_ADMIN_UUID,
+                  performed_by_name: adminName,
+                  role: 'admin',
+                },
+              ]);
+            }
+          }
+        } catch (dbErr) {
+          console.warn('Supabase bulk status sync warning:', dbErr);
+        }
+      }
 
       await this.logAuditEvent(
         'Bulk Status Transition',

@@ -276,7 +276,13 @@ export const AdminUsersPage: React.FC = () => {
               {paginated.map((u) => {
                 const isSuspended = u.status === 'suspended';
                 const staffActiveCount = complaints.filter(
-                  (c) => c.assigned_staff_id === u.id && c.status !== 'resolved' && c.status !== 'rejected'
+                  (c) =>
+                    (c.assigned_staff_id === u.id ||
+                      (u.id === 'staff-01' && c.assigned_staff_id === 'user-staff-01') ||
+                      (u.id === 'staff-02' && c.assigned_staff_id === 'user-staff-02') ||
+                      c.assigned_staff_name === u.name) &&
+                    c.status !== 'resolved' &&
+                    c.status !== 'rejected'
                 ).length;
                 const citizenTicketCount = complaints.filter(
                   (c) => c.citizen_id === u.id || c.citizen_email === u.email

@@ -470,7 +470,7 @@ router.post('/bulk-assign', requireAuth, requireRole(['admin']), async (req, res
     }
 
     // Suspension check: cannot assign complaints to suspended staff
-    if (staff.account_status === 'suspended' || staff.status === 'Suspended') {
+    if (staff.account_status === 'suspended' || staff.status === 'Suspended' || staff.status === 'suspended') {
       return res.status(400).json({
         success: false,
         message: `Cannot assign tickets to suspended officer ${staff.name}.`

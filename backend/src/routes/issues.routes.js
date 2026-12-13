@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { issuesStore, notificationsStore } from '../data/mockStore.js';
+import { issuesStore, notificationsStore, staffMembers } from '../data/mockStore.js';
 import { supabase, isSupabaseConfigured } from '../config/supabase.js';
 import { requireAuth, requireRole, optionalAuth } from '../middleware/auth.js';
 import { executeSlaEscalation } from '../services/sla.service.js';
@@ -455,6 +455,135 @@ router.patch('/:id/status', requireAuth, async (req, res, next) => {
     return res.json({
       success: true,
       message: `Status updated to ${issue.status}`,
+      data: issue
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/issues/:id/assign - Assign complaint to staff (Admin only)
+router.post('/:id/assign', requireAuth, requireRole(['admin']), async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { staff_id, staff_name, department, deadline_hours = 24, notes } = req.body;
+
+    const issue = issuesStore.find(i => i.id === id || i.ticket_number === id);
+    if (!issue) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+
+    if (issue.status === 'resolved' || issue.status === 'rejected') {
+      return res.status(400).json({
+        success: false,
+        message: `Complaint is already ${issue.status}. Closed tickets cannot be reassigned.`
+      });
+    }
+
+    const officer = staffMembers.find(s => s.id === staff_id || s.name === staff_name);
+    if (!officer) {
+      return res.status(404).json({ success: false, message: 'Staff officer not found.' });
+    }
+
+    if (officer.account_status === 'suspended' || officer.status === 'Suspended' || officer.status === 'suspended') {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot assign tickets to suspended officer ${officer.name}.`
+      });
+    }
+
+    const assignedStaffName = officer.name;
+    const assignedDept = department || officer.department || 'Municipal Dept';
+    const targetDate = new Date(Date.now() + Number(deadline_hours) * 3600 * 1000).toISOString();
+    const nowIso = new Date().toISOString();
+
+    issue.assigned_staff_id = officer.id;
+    issue.assigned_staff_name = assignedStaffName;
+    issue.assigned_department = assignedDept;
+    issue.target_resolution_date = targetDate;
+    issue.status = 'assigned';
+    issue.updated_at = nowIso;
+
+    if (!issue.timeline) issue.timeline = [];
+    issue.timeline.push({
+      id: `t-assign-${Date.now()}-${issue.id}`,
+      complaint_id: issue.id,
+      status: 'assigned',
+      title: 'Field Officer Assigned',
+      description: notes || `Dispatched to ${assignedStaffName} (${assignedDept}) with ${deadline_hours}h SLA`,
+      performed_by_name: req.user.name,
+      role: req.user.role,
+      timestamp: nowIso
+    });
+
+    // Notify assigned staff
+    notificationsStore.unshift({
+      id: `notif-assign-${Date.now()}-${issue.id}-s`,
+      user_id: officer.id,
+      title: 'New Complaint Dispatched',
+      message: `Ticket ${issue.ticket_number} (${issue.category}) was assigned to you with a ${deadline_hours}h SLA.`,
+      complaint_id: issue.id,
+      ticket_number: issue.ticket_number,
+      read: false,
+      created_at: nowIso,
+      type: 'assignment'
+    });
+
+    // Notify reporting citizen
+    if (issue.citizen_id) {
+      notificationsStore.unshift({
+        id: `notif-assign-${Date.now()}-${issue.id}-c`,
+        user_id: issue.citizen_id,
+        title: 'Field Officer Assigned',
+        message: `Officer ${assignedStaffName} (${assignedDept}) was dispatched for ${issue.ticket_number}.`,
+        complaint_id: issue.id,
+        ticket_number: issue.ticket_number,
+        read: false,
+        created_at: nowIso,
+        type: 'assignment'
+      });
+    }
+
+    // Sync Supabase if configured
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('issues').update({
+          assigned_staff_id: officer.id,
+          assigned_staff_name: assignedStaffName,
+          assigned_department: assignedDept,
+          status: 'assigned',
+          target_resolution_date: targetDate,
+          updated_at: nowIso
+        }).or(`id.eq.${issue.id},ticket_number.eq.${issue.ticket_number}`);
+
+        await supabase.from('issue_updates').insert([{
+          issue_id: issue.id,
+          old_status: 'reported',
+          new_status: 'assigned',
+          title: `Assigned to ${assignedDept}`,
+          description: notes || `Dispatched to ${assignedStaffName}`,
+          performed_by: req.user.id,
+          performed_by_name: req.user.name,
+          role: req.user.role
+        }]);
+
+        await supabase.from('notifications').insert([{
+          user_id: officer.id,
+          title: 'New Complaint Dispatched',
+          message: `Ticket ${issue.ticket_number} was assigned to you with a ${deadline_hours}h SLA.`,
+          issue_id: issue.id,
+          ticket_number: issue.ticket_number,
+          read: false,
+          type: 'assignment'
+        }]);
+      } catch (dbErr) {
+        console.warn('Backend Supabase assign sync warning:', dbErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: `Grievance #${issue.ticket_number} successfully assigned to ${assignedStaffName}.`,
       data: issue
     });
   } catch (err) {

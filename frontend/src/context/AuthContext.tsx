@@ -202,22 +202,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error || !data.user) {
         // Fallback for pre-configured municipal demo personas
         if (
-          (selectedRole === 'staff' && (normalizedEmail.includes('staff') || normalizedEmail.includes('vikram'))) ||
+          (selectedRole === 'staff' && (normalizedEmail.includes('staff') || normalizedEmail.includes('vikram') || normalizedEmail.includes('anil'))) ||
           (selectedRole === 'admin' && (normalizedEmail.includes('admin') || normalizedEmail.includes('elena'))) ||
           (selectedRole === 'citizen' && (normalizedEmail.includes('citizen') || normalizedEmail.includes('aarav')))
         ) {
+          const isStaffB = selectedRole === 'staff' && normalizedEmail.includes('anil');
           const demoUser: User = selectedRole === 'staff'
-            ? {
-                id: 'staff-01',
-                email: normalizedEmail,
-                name: 'Vikram Patel',
-                role: 'staff',
-                phone: '+91 99887 76655',
-                department: 'Public Works Department (PWD)',
-                duty_status: 'on_duty',
-                status: 'active',
-                created_at: new Date().toISOString(),
-              }
+            ? isStaffB
+              ? {
+                  id: 'staff-02',
+                  email: normalizedEmail,
+                  name: 'Anil Kumar',
+                  role: 'staff',
+                  phone: '+91 98112 33445',
+                  department: 'Water Supply & Sewerage Board',
+                  duty_status: 'on_duty',
+                  status: 'active',
+                  created_at: new Date().toISOString(),
+                }
+              : {
+                  id: 'staff-01',
+                  email: normalizedEmail,
+                  name: 'Vikram Patel',
+                  role: 'staff',
+                  phone: '+91 99887 76655',
+                  department: 'Public Works Department (PWD)',
+                  duty_status: 'on_duty',
+                  status: 'active',
+                  created_at: new Date().toISOString(),
+                }
             : selectedRole === 'admin'
             ? {
                 id: 'admin-01',

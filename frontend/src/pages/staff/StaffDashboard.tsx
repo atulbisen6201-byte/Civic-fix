@@ -42,13 +42,24 @@ export const StaffDashboard: React.FC = () => {
       const staffName = user?.name || 'Vikram Patel';
       const staffDept = user?.department || 'Public Works Department (PWD)';
 
-      // Filter tasks assigned to this officer or department
-      const relevant = data.filter(
-        (c) =>
-          c.assigned_staff_name === staffName ||
+      // Filter tasks assigned to this officer directly, or unassigned departmental tasks awaiting pickup
+      const relevant = data.filter((c) => {
+        const isAssignedToMe =
           c.assigned_staff_id === user?.id ||
-          c.assigned_department === staffDept
-      );
+          (user?.id === 'staff-01' && c.assigned_staff_id === 'user-staff-01') ||
+          (user?.id === 'staff-02' && c.assigned_staff_id === 'user-staff-02') ||
+          (c.assigned_staff_name && c.assigned_staff_name === staffName);
+
+        // If the ticket is explicitly assigned to someone else, hide from this officer
+        if (c.assigned_staff_id && !isAssignedToMe) return false;
+        if (c.assigned_staff_name && c.assigned_staff_name !== staffName) return false;
+
+        // Unassigned department tickets
+        const isUnassignedDeptTask =
+          !c.assigned_staff_id && !c.assigned_staff_name && c.assigned_department === staffDept;
+
+        return isAssignedToMe || isUnassignedDeptTask;
+      });
 
       setComplaints(relevant);
 

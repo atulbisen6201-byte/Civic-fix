@@ -83,12 +83,20 @@ export const StaffIssueDetailPage: React.FC = () => {
         const staffName = user?.name || 'Vikram Patel';
         const staffDept = user?.department || 'Public Works Department (PWD)';
         const isAssignedDirectly =
-          data.assigned_staff_name === staffName ||
           data.assigned_staff_id === user?.id ||
-          (user?.id === 'staff-01' && (!data.assigned_staff_name || data.assigned_staff_name.includes('Vikram')));
-        const isDeptTask = data.assigned_department === staffDept || isAssignedDirectly;
+          (user?.id === 'staff-01' && data.assigned_staff_id === 'user-staff-01') ||
+          (user?.id === 'staff-02' && data.assigned_staff_id === 'user-staff-02') ||
+          (data.assigned_staff_name && data.assigned_staff_name === staffName);
 
-        if (!isAssignedDirectly && !isDeptTask && user?.role === 'staff') {
+        // If explicitly assigned to another officer, deny unauthorized staff access
+        const isAssignedToOther =
+          (data.assigned_staff_id && !isAssignedDirectly) ||
+          (data.assigned_staff_name && data.assigned_staff_name !== staffName);
+
+        const isUnassignedDeptTask =
+          !data.assigned_staff_id && !data.assigned_staff_name && data.assigned_department === staffDept;
+
+        if (user?.role === 'staff' && (isAssignedToOther || (!isAssignedDirectly && !isUnassignedDeptTask))) {
           setIsUnauthorized(true);
           return;
         }

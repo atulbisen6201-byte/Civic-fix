@@ -94,7 +94,7 @@ export const DEMO_USERS: Record<string, User> = {
     created_at: '2024-11-01T08:00:00Z',
   },
   staff: {
-    id: 'user-staff-01',
+    id: 'staff-01',
     name: 'Vikram Patel',
     email: 'vikram.field@civicfix.gov',
     role: 'staff',
